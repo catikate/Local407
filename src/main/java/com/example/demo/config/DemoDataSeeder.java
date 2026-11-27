@@ -17,6 +17,7 @@ import com.example.demo.repository.PrestamoRepository;
 import com.example.demo.repository.ReservaRepository;
 import com.example.demo.repository.UsuarioLocalRepository;
 import com.example.demo.repository.UsuarioRepository;
+import com.example.demo.service.UsuarioService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -34,9 +35,6 @@ import java.util.Set;
  * Datos de demostración. Solo se ejecuta con el perfil "demo"
  * (SPRING_PROFILES_ACTIVE=demo) y es idempotente: si el usuario de demo
  * ya existe no hace nada.
- *
- * Nota: el login compara la contraseña en texto plano, así que los usuarios
- * se guardan igual que lo haría /api/auth/register.
  */
 @Component
 @Profile("demo")
@@ -50,6 +48,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     public static final String GUEST_EMAIL = "carla@local407.demo";
 
     private final UsuarioRepository usuarioRepository;
+    private final UsuarioService usuarioService;
     private final LocalRepository localRepository;
     private final UsuarioLocalRepository usuarioLocalRepository;
     private final BandaRepository bandaRepository;
@@ -59,6 +58,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final TransactionTemplate transactionTemplate;
 
     public DemoDataSeeder(UsuarioRepository usuarioRepository,
+                          UsuarioService usuarioService,
                           LocalRepository localRepository,
                           UsuarioLocalRepository usuarioLocalRepository,
                           BandaRepository bandaRepository,
@@ -67,6 +67,7 @@ public class DemoDataSeeder implements CommandLineRunner {
                           PrestamoRepository prestamoRepository,
                           PlatformTransactionManager transactionManager) {
         this.usuarioRepository = usuarioRepository;
+        this.usuarioService = usuarioService;
         this.localRepository = localRepository;
         this.usuarioLocalRepository = usuarioLocalRepository;
         this.bandaRepository = bandaRepository;
@@ -90,9 +91,9 @@ public class DemoDataSeeder implements CommandLineRunner {
 
     private void seed() {
         // 3 usuarios
-        Usuario ana = usuarioRepository.save(new Usuario("Ana", "García", ADMIN_EMAIL, DEMO_PASSWORD));
-        Usuario bruno = usuarioRepository.save(new Usuario("Bruno", "Martínez", MEMBER_EMAIL, DEMO_PASSWORD));
-        Usuario carla = usuarioRepository.save(new Usuario("Carla", "López", GUEST_EMAIL, DEMO_PASSWORD));
+        Usuario ana = usuarioService.crear(new Usuario("Ana", "García", ADMIN_EMAIL, DEMO_PASSWORD));
+        Usuario bruno = usuarioService.crear(new Usuario("Bruno", "Martínez", MEMBER_EMAIL, DEMO_PASSWORD));
+        Usuario carla = usuarioService.crear(new Usuario("Carla", "López", GUEST_EMAIL, DEMO_PASSWORD));
 
         // 1 local, con los 3 usuarios como miembros
         Local local = new Local("Local 407", ana);

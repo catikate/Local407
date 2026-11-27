@@ -39,6 +39,7 @@ public class UsuarioController {
         return usuarioService.findById(id)
                 .map(existingUsuario -> {
                     usuario.setId(id);
+                    usuario.setContrasenia(usuarioService.encodePassword(usuario.getContrasenia()));
                     return ResponseEntity.ok(usuarioService.save(usuario));
                 })
                 .orElse(ResponseEntity.notFound().build());

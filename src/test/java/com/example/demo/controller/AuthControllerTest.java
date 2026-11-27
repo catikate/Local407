@@ -54,6 +54,7 @@ class AuthControllerTest {
     @Test
     void testLogin_WithValidCredentials_ReturnsAuthResponse() {
         when(usuarioService.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
+        when(usuarioService.verificarContrasenia(testUser, "password123")).thenReturn(true);
         when(jwtUtil.generateToken("test@example.com")).thenReturn(TEST_TOKEN);
 
         ResponseEntity<?> response = authController.login(loginRequest);
@@ -101,14 +102,14 @@ class AuthControllerTest {
         savedUser.setContrasenia("newpassword");
 
         when(usuarioService.findByEmail("new@example.com")).thenReturn(Optional.empty());
-        when(usuarioService.save(any(Usuario.class))).thenReturn(savedUser);
+        when(usuarioService.crear(any(Usuario.class))).thenReturn(savedUser);
         when(jwtUtil.generateToken("new@example.com")).thenReturn(TEST_TOKEN);
 
         ResponseEntity<?> response = authController.register(request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         verify(usuarioService, times(1)).findByEmail("new@example.com");
-        verify(usuarioService, times(1)).save(any(Usuario.class));
+        verify(usuarioService, times(1)).crear(any(Usuario.class));
         verify(jwtUtil, times(1)).generateToken("new@example.com");
     }
 
@@ -122,7 +123,7 @@ class AuthControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isEqualTo("El email ya está registrado");
         verify(usuarioService, times(1)).findByEmail("test@example.com");
-        verify(usuarioService, never()).save(any(Usuario.class));
+        verify(usuarioService, never()).crear(any(Usuario.class));
         verify(jwtUtil, never()).generateToken(anyString());
     }
 }

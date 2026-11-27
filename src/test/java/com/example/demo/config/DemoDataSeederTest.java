@@ -18,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ class DemoDataSeederTest {
 
     @Autowired private DemoDataSeeder seeder;
     @Autowired private AuthController authController;
+    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private LocalRepository localRepository;
     @Autowired private BandaRepository bandaRepository;
@@ -93,6 +95,14 @@ class DemoDataSeederTest {
         assertEquals(6, itemRepository.count());
         assertEquals(1, reservaRepository.count());
         assertEquals(1, prestamoRepository.count());
+    }
+
+    @Test
+    void demoPasswordsAreStoredAsBcryptHashes() {
+        usuarioRepository.findAll().forEach(u -> {
+            assertTrue(u.getContrasenia().startsWith("$2"), u.getEmail() + " debe tener un hash BCrypt");
+            assertTrue(passwordEncoder.matches(DemoDataSeeder.DEMO_PASSWORD, u.getContrasenia()));
+        });
     }
 
     @Test

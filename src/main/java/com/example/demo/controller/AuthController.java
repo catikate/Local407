@@ -35,7 +35,7 @@ public class AuthController {
 
         Usuario usuario = usuarioOpt.get();
 
-        if (!usuario.getContrasenia().equals(loginRequest.getContrasenia())) {
+        if (!usuarioService.verificarContrasenia(usuario, loginRequest.getContrasenia())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body("Contraseña incorrecta");
         }
@@ -61,6 +61,10 @@ public class AuthController {
                     .body("Nombre, apellido, email y contraseña son obligatorios");
         }
 
+        if (UsuarioService.isPasswordTooLong(request.contrasenia())) {
+            return ResponseEntity.badRequest().body("La contraseña no puede superar los 72 bytes");
+        }
+
         if (usuarioService.findByEmail(request.email()).isPresent()) {
             return emailEnUso();
         }
@@ -71,7 +75,7 @@ public class AuthController {
 
         Usuario savedUsuario;
         try {
-            savedUsuario = usuarioService.save(usuario);
+            savedUsuario = usuarioService.crear(usuario);
         } catch (DataIntegrityViolationException e) {
             // Otro registro con el mismo email ha llegado entre la comprobación y el guardado
             if (usuarioService.findByEmail(request.email()).isPresent()) {
