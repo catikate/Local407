@@ -1,6 +1,7 @@
 package com.example.demo.controller;
 
 import com.example.demo.dto.LoginRequest;
+import com.example.demo.dto.RegisterRequest;
 import com.example.demo.model.Usuario;
 import com.example.demo.security.JwtUtil;
 import com.example.demo.service.UsuarioService;
@@ -90,11 +91,7 @@ class AuthControllerTest {
 
     @Test
     void testRegister_WithNewUser_ReturnsCreatedAndAuthResponse() {
-        Usuario newUser = new Usuario();
-        newUser.setNombre("New");
-        newUser.setApellido("User");
-        newUser.setEmail("new@example.com");
-        newUser.setContrasenia("newpassword");
+        RegisterRequest request = new RegisterRequest("New", "User", "new@example.com", "newpassword");
 
         Usuario savedUser = new Usuario();
         savedUser.setId(2L);
@@ -107,7 +104,7 @@ class AuthControllerTest {
         when(usuarioService.save(any(Usuario.class))).thenReturn(savedUser);
         when(jwtUtil.generateToken("new@example.com")).thenReturn(TEST_TOKEN);
 
-        ResponseEntity<?> response = authController.register(newUser);
+        ResponseEntity<?> response = authController.register(request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         verify(usuarioService, times(1)).findByEmail("new@example.com");
@@ -116,12 +113,13 @@ class AuthControllerTest {
     }
 
     @Test
-    void testRegister_WithExistingEmail_ReturnsBadRequest() {
+    void testRegister_WithExistingEmail_ReturnsConflict() {
         when(usuarioService.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
 
-        ResponseEntity<?> response = authController.register(testUser);
+        ResponseEntity<?> response = authController.register(
+                new RegisterRequest("Test", "User", "test@example.com", "password123"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isEqualTo("El email ya está registrado");
         verify(usuarioService, times(1)).findByEmail("test@example.com");
         verify(usuarioService, never()).save(any(Usuario.class));

@@ -9,10 +9,6 @@ const usuarioService = {
     return api.get(`/usuarios/${id}`);
   },
 
-  create: (data) => {
-    return api.post('/usuarios', data);
-  },
-
   update: (id, data) => {
     return api.put(`/usuarios/${id}`, data);
   },

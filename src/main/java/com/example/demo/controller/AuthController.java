@@ -2,10 +2,12 @@ package com.example.demo.controller;
 
 import com.example.demo.dto.AuthResponse;
 import com.example.demo.dto.LoginRequest;
+import com.example.demo.dto.RegisterRequest;
 import com.example.demo.model.Usuario;
 import com.example.demo.security.JwtUtil;
 import com.example.demo.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -52,15 +54,31 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Usuario usuario) {
-        Optional<Usuario> existingUser = usuarioService.findByEmail(usuario.getEmail());
-
-        if (existingUser.isPresent()) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("El email ya está registrado");
+    public ResponseEntity<?> register(@RequestBody RegisterRequest request) {
+        if (isBlank(request.nombre()) || isBlank(request.apellido())
+                || isBlank(request.email()) || isBlank(request.contrasenia())) {
+            return ResponseEntity.badRequest()
+                    .body("Nombre, apellido, email y contraseña son obligatorios");
         }
 
-        Usuario savedUsuario = usuarioService.save(usuario);
+        if (usuarioService.findByEmail(request.email()).isPresent()) {
+            return emailEnUso();
+        }
+
+        // Siempre una entidad nueva, sin id: el registro nunca puede sobrescribir una cuenta
+        Usuario usuario = new Usuario(request.nombre(), request.apellido(),
+                request.email(), request.contrasenia());
+
+        Usuario savedUsuario;
+        try {
+            savedUsuario = usuarioService.save(usuario);
+        } catch (DataIntegrityViolationException e) {
+            // Otro registro con el mismo email ha llegado entre la comprobación y el guardado
+            if (usuarioService.findByEmail(request.email()).isPresent()) {
+                return emailEnUso();
+            }
+            throw e;
+        }
 
         String token = jwtUtil.generateToken(savedUsuario.getEmail());
 
@@ -73,5 +91,13 @@ public class AuthController {
         );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    private static ResponseEntity<String> emailEnUso() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body("El email ya está registrado");
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
