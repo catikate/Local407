@@ -1,5 +1,7 @@
 package com.example.demo.security;
 
+import com.example.demo.repository.UsuarioRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,41 +22,42 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Autowired
     private JwtUtil jwtUtil;
 
+    @Autowired
+    private UsuarioRepository usuarioRepository;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        System.out.println("=== JWT Filter === Method: " + request.getMethod() + " URI: " + request.getRequestURI());
-
         final String authorizationHeader = request.getHeader("Authorization");
-        System.out.println("Authorization header: " + (authorizationHeader != null ? "Present" : "Missing"));
 
-        String email = null;
-        String jwt = null;
-
-        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
-            jwt = authorizationHeader.substring(7);
-            try {
-                email = jwtUtil.extractEmail(jwt);
-                System.out.println("Extracted email: " + email);
-            } catch (Exception e) {
-                System.out.println("Error extracting email from JWT: " + e.getMessage());
-                logger.error("Error extracting email from JWT", e);
-            }
-        }
-
-        if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            if (jwtUtil.validateToken(jwt, email)) {
-                System.out.println("Token validated successfully for: " + email);
-                UsernamePasswordAuthenticationToken authenticationToken =
-                        new UsernamePasswordAuthenticationToken(email, null, new ArrayList<>());
-                authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authenticationToken);
-            } else {
-                System.out.println("Token validation failed for: " + email);
-            }
+        if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            authenticate(authorizationHeader.substring(7), request);
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(String jwt, HttpServletRequest request) {
+        Long userId;
+        try {
+            // La firma y la caducidad se comprueban al leer el token
+            userId = jwtUtil.extractUserId(jwt);
+        } catch (JwtException | IllegalArgumentException e) {
+            logger.debug("Token JWT no válido: " + e.getMessage());
+            return;
+        }
+        if (userId == null) {
+            return; // token antiguo, sin id: hay que volver a iniciar sesión
+        }
+
+        // La identidad es el id del token; si la cuenta ya no existe, el token no vale
+        usuarioRepository.findById(userId).ifPresent(usuario -> {
+            UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
+                    new AuthenticatedUser(usuario.getId(), usuario.getEmail()), null, new ArrayList<>());
+            authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+        });
     }
 }

@@ -40,7 +40,7 @@ public class AuthController {
                     .body("Contraseña incorrecta");
         }
 
-        String token = jwtUtil.generateToken(usuario.getEmail());
+        String token = jwtUtil.generateToken(usuario.getId(), usuario.getEmail());
 
         AuthResponse response = new AuthResponse(
                 token,
@@ -84,7 +84,7 @@ public class AuthController {
             throw e;
         }
 
-        String token = jwtUtil.generateToken(savedUsuario.getEmail());
+        String token = jwtUtil.generateToken(savedUsuario.getId(), savedUsuario.getEmail());
 
         AuthResponse response = new AuthResponse(
                 token,

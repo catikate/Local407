@@ -16,6 +16,7 @@ import java.util.function.Function;
 @Component
 public class JwtUtil {
 
+    private static final String USER_ID_CLAIM = "uid";
     private final SecretKey SECRET_KEY;
     private static final long JWT_TOKEN_VALIDITY = 1000 * 60 * 60 * 10; // 10 hours
 
@@ -48,8 +49,15 @@ public class JwtUtil {
         return extractExpiration(token).before(new Date());
     }
 
-    public String generateToken(String email) {
+    /** Id del usuario del token, o null si el token no lo incluye. */
+    public Long extractUserId(String token) {
+        Number userId = extractClaim(token, claims -> claims.get(USER_ID_CLAIM, Number.class));
+        return userId == null ? null : userId.longValue();
+    }
+
+    public String generateToken(Long userId, String email) {
         Map<String, Object> claims = new HashMap<>();
+        claims.put(USER_ID_CLAIM, userId);
         return createToken(claims, email);
     }
 

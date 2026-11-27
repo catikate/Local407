@@ -29,8 +29,8 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Si el error es 401 Unauthorized o 403 Forbidden con token expirado
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+    // 401: no hay sesión válida. Un 403 es falta de permiso y no cierra la sesión
+    if (error.response && error.response.status === 401) {
       // Limpiar localStorage
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem('local407_user');
