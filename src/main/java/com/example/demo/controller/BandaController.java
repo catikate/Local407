@@ -25,7 +25,7 @@ public class BandaController {
     @Autowired
     private PermisosService permisos;
 
-    // Las consultas quedan abiertas a cualquier usuario autenticado: hacen falta para unirse
+    // Las consultas quedan abiertas a cualquier usuario autenticado: las usan los formularios
 
     @GetMapping
     public ResponseEntity<List<Banda>> getAllBandas() {
@@ -50,9 +50,12 @@ public class BandaController {
     }
 
     @PostMapping
-    public ResponseEntity<Banda> createBanda(@RequestBody Banda request) {
-        // Banda nueva (sin id) y sin miembros: se añaden con sus propios endpoints
-        Banda banda = new Banda(request.getNombre(), request.getDescripcion(), permisos.local(request.getLocal()));
+    public ResponseEntity<Banda> createBanda(@RequestBody Banda request,
+                                             @AuthenticationPrincipal AuthenticatedUser yo) {
+        // Banda nueva (sin id) en un local propio. Su único miembro es quien la crea
+        Banda banda = new Banda(request.getNombre(), request.getDescripcion(),
+                permisos.localPropio(yo.id(), request.getLocal()));
+        banda.getMiembros().add(permisos.usuario(yo.id()));
         if (request.getColor() != null) {
             banda.setColor(request.getColor());
         }
@@ -65,15 +68,12 @@ public class BandaController {
         return bandaService.findById(id)
                 .map(banda -> {
                     permisos.exigirGestionarBanda(yo.id(), banda);
-                    // Mover la banda da acceso a otro local: hay que pertenecer a él
-                    Local local = request.getLocal() == null
-                            || Objects.equals(request.getLocal().getId(), banda.getLocal().getId())
-                            ? banda.getLocal() : permisos.localPropio(yo.id(), request.getLocal());
+                    Local destino = destinoDeBanda(yo.id(), banda, request.getLocal());
 
                     banda.setNombre(request.getNombre());
                     banda.setDescripcion(request.getDescripcion());
                     banda.setColor(request.getColor());
-                    banda.setLocal(local);
+                    banda.setLocal(destino);
                     return ResponseEntity.ok(bandaService.save(banda));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -93,7 +93,11 @@ public class BandaController {
     @PostMapping("/{bandaId}/miembros/{usuarioId}")
     public ResponseEntity<Banda> addMiembro(@PathVariable Long bandaId, @PathVariable Long usuarioId,
                                             @AuthenticationPrincipal AuthenticatedUser yo) {
-        bandaService.findById(bandaId).ifPresent(banda -> permisos.exigirGestionarBanda(yo.id(), banda));
+        bandaService.findById(bandaId).ifPresent(banda -> {
+            permisos.exigirGestionarBanda(yo.id(), banda);
+            // Una banda no da acceso a su local: solo entra quien ya pertenece a él
+            permisos.exigirQueEsteEnLocal(usuarioId, banda.getLocal().getId());
+        });
         return responder(() -> bandaService.addMiembro(bandaId, usuarioId));
     }
 
@@ -107,11 +111,15 @@ public class BandaController {
         return responder(() -> bandaService.removeMiembro(bandaId, usuarioId));
     }
 
-    @PostMapping("/{bandaId}/unirse/{usuarioId}")
-    public ResponseEntity<Banda> unirseABanda(@PathVariable Long bandaId, @PathVariable Long usuarioId,
-                                              @AuthenticationPrincipal AuthenticatedUser yo) {
-        permisos.exigirSoyYo(yo.id(), usuarioId);
-        return responder(() -> bandaService.unirseABanda(bandaId, usuarioId));
+    /** Para mover una banda hay que ser admin del destino, y todos sus miembros deben estar ya en él. */
+    private Local destinoDeBanda(Long yo, Banda banda, Local pedido) {
+        if (pedido == null || Objects.equals(pedido.getId(), banda.getLocal().getId())) {
+            return banda.getLocal();
+        }
+        Local destino = permisos.local(pedido);
+        permisos.exigirAdminDeLocal(yo, destino.getId());
+        banda.getMiembros().forEach(m -> permisos.exigirQueEsteEnLocal(m.getId(), destino.getId()));
+        return destino;
     }
 
     private static ResponseEntity<Banda> responder(Supplier<Banda> accion) {

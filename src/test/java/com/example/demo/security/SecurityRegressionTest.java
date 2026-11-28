@@ -159,8 +159,6 @@ class SecurityRegressionTest extends HttpSecurityTestBase {
                 "fechaInicio", day.plusHours(1).toString(), "fechaFin", day.plusHours(23).toString()), token);
         assertWrite("POST", "/api/bandas/1/miembros/" + carla, null, token);
         assertWrite("DELETE", "/api/bandas/1/miembros/" + carla, null, token);
-        // Unirse solo puede hacerlo el propio usuario
-        assertWrite("POST", "/api/bandas/1/unirse/" + carla, null, loginDemo(DemoDataSeeder.GUEST_EMAIL));
         assertWrite("POST", "/api/locales/" + local + "/usuarios/" + carla, null, token);
         assertWrite("POST", "/api/locales", Map.of("nombre", "Otro local", "admin", Map.of("id", ana)), token);
         assertWrite("PUT", "/api/usuarios/" + ana, Map.of("nombre", "Ana"), token);

@@ -6,8 +6,10 @@ controllers, and are tested in
 [`PermissionsSecurityTest`](../src/test/java/com/example/demo/security/PermissionsSecurityTest.java).
 Change this file together with them.
 
-Several of these rules are provisional. See [Known gaps](#known-gaps) first: membership
-checks can currently be bypassed.
+Some admin rules are still to be built. See [Known gaps](#known-gaps).
+
+Databases created before direct membership need a
+[one-time update](../db/2026-11-direct-membership/README.md).
 
 ## General
 
@@ -22,9 +24,9 @@ checks can currently be bypassed.
 
 | Term | Meaning |
 |---|---|
-| Space member | Belongs to a space (*local*): is its admin, is listed in `usuario_local`, or is a member of a band based there |
-| Space admin | The `admin` of the space |
-| Band member | Listed in the band's members. Bands have no admin or creator |
+| Space member | Belongs to a space (*local*): is listed in `usuario_local`. Being in a band never makes someone a space member |
+| Space admin | The `admin` of the space, who rents it. Always counts as a space member |
+| Band member | Listed in the band's members **and** a member of the band's space. A band has one space, and no admin of its own |
 | Item manager | The personal owner, or any member of the owning band. Old items with neither use the deprecated `usuario` field |
 | Loan manager | The lender, or a manager of the lent item |
 | Loan party | A loan manager, the borrowing user, or a member of the borrowing band |
@@ -44,7 +46,7 @@ Users are created only through `/api/auth/register`.
 |---|---|
 | List, view | Any logged-in user |
 | List by admin | That admin |
-| Create | Any logged-in user, who becomes its admin |
+| Create | Any logged-in user, who becomes its admin and first member |
 | Rename, recolour, delete | Space admin. The admin cannot be changed |
 | Add a user | Space admin |
 | Remove a user | Space admin, or the user themselves |
@@ -59,19 +61,21 @@ Users are created only through `/api/auth/register`.
 | Create | Space admin |
 | Delete | Space admin, or the user themselves |
 
-Removing a `usuario_local` entry does not remove access that comes from a band.
+Besides the space admin adding someone, the way into a space is to accept the admin's invitation.
+Someone removed from a space loses the rights that came from its bands.
 
 ## Bands (`/api/bandas`)
 
 | Action | Allowed |
 |---|---|
 | List, view, list by space, search | Any logged-in user |
-| Create | Any logged-in user, in any space. The new band has no members |
+| Create | Space members, in their space. The creator is the only member |
 | Edit, delete | Band members, or the admin of the band's space |
-| Move to another space | As for editing, and the caller must belong to the target space |
-| Add a member | Band members, or the space admin |
-| Remove a member | Band members, the space admin, or the user themselves |
-| Join (`/unirse`) | Any logged-in user, for themselves. Also adds them to the band's space |
+| Move to another space | As for editing, and the caller must be the admin of the target space. Every band member must already belong to it (`409`) |
+| Add a member | Band members, or the space admin. The person added must already belong to the space (`409`) |
+| Remove a member | Band members, the space admin, or the person themselves |
+
+There is no way to join a band on your own.
 
 ## Items (`/api/items`)
 
@@ -125,11 +129,12 @@ rehearsal approval (becoming one, changing space, or extending its hours) return
 | View | Sender, recipient, or space admin |
 | List sent or received | That user |
 | List by space | Space admin |
-| Send | Space members, in their own name |
-| Change status | Recipient. Nothing else changes |
+| Send | Space admin, in their own name |
+| Answer | Recipient, once: `ACEPTADA` or `RECHAZADA` (`400` for anything else, `409` if already answered) |
 | Delete | Sender, or space admin |
 
-Accepting an invitation does not add a membership.
+Accepting makes the recipient a space member. It answers `409` if the sender is not the space
+admin, as with invitations sent before this rule.
 
 ## Notifications (`/api/notifications`)
 
@@ -140,9 +145,13 @@ Accepting an invitation does not add a membership.
 
 ## Known gaps
 
-1. **Anyone can get into any space.** Joining a band needs no approval and adds the caller to
-   the band's space. Any logged-in user can also create a band in any space and then join it.
-   Either way they get everything a space member gets.
-2. **Leaving a band keeps the space membership** that joining it created.
-3. **User, space and band lists are open** to every logged-in user, and their responses
+1. **Leaving a space does not clean up.** The person stays listed in its bands. They have no
+   rights through them, but still get band notifications. Their bookings there are not
+   cancelled, and they can still change them.
+2. **The admin role cannot be transferred**, and removing the admin's membership entry does
+   not take away their access.
+3. **The space admin cannot cancel other people's bookings.**
+4. **Deleting a space can delete other people's items** that are in it. Deleting a user
+   account can delete the spaces they administer.
+5. **User, space and band lists are open** to every logged-in user, and their responses
    include email addresses.

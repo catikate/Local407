@@ -1,5 +1,7 @@
 package com.example.demo.controller;
 
+import org.springframework.web.server.ResponseStatusException;
+import com.example.demo.model.Local;
 import com.example.demo.model.Invitacion;
 import com.example.demo.model.InvitacionEstado;
 import com.example.demo.service.InvitacionService;
@@ -69,23 +71,41 @@ public class InvitacionController {
     @PostMapping
     public ResponseEntity<Invitacion> createInvitacion(@RequestBody Invitacion request,
                                                        @AuthenticationPrincipal AuthenticatedUser yo) {
+        // Aceptarla da acceso al local: solo invita su admin
+        Local local = permisos.local(request.getLocal());
+        permisos.exigirAdminDeLocal(yo.id(), local.getId());
         // Invitación nueva (sin id), pendiente y enviada por el usuario autenticado
         Invitacion invitacion = new Invitacion(
                 permisos.usuario(yo.id()),
                 permisos.usuario(request.getA()),
-                permisos.localPropio(yo.id(), request.getLocal()));
+                local);
         return ResponseEntity.status(HttpStatus.CREATED).body(invitacionService.save(invitacion));
     }
 
-    /** El destinatario responde a la invitación; solo cambia el estado. */
+    /** El destinatario responde una sola vez. Aceptar lo añade al local. */
     @PutMapping("/{id}")
     public ResponseEntity<Invitacion> updateInvitacion(@PathVariable Long id, @RequestBody Invitacion request,
                                                        @AuthenticationPrincipal AuthenticatedUser yo) {
         return invitacionService.findById(id)
                 .map(invitacion -> {
                     permisos.exigirSoyYo(yo.id(), invitacion.getA().getId());
-                    invitacion.setEstado(request.getEstado());
-                    return ResponseEntity.ok(invitacionService.save(invitacion));
+                    InvitacionEstado respuesta = request.getEstado();
+                    if (respuesta == InvitacionEstado.PENDIENTE || respuesta == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "La respuesta debe ser ACEPTADA o RECHAZADA");
+                    }
+                    // Si se pudiera volver a aceptar, se recuperaría un acceso ya retirado
+                    if (invitacion.getEstado() != InvitacionEstado.PENDIENTE) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "La invitación ya tiene respuesta");
+                    }
+                    // Puede haber invitaciones anteriores enviadas por quien no es admin
+                    if (respuesta == InvitacionEstado.ACEPTADA && !permisos.esAdminDeLocal(
+                            invitacion.getDe().getId(), invitacion.getLocal().getId())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                "La invitación ya no es válida: pide una nueva al admin del local");
+                    }
+                    return ResponseEntity.ok(invitacionService.responder(invitacion, respuesta));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }

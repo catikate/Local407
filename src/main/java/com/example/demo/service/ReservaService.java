@@ -51,25 +51,13 @@ public class ReservaService {
     public List<Reserva> findByUsuarioYBandas(Long usuarioId) {
         java.util.Set<Long> localIds = new java.util.HashSet<>();
 
-        // 1. Agregar locales donde el usuario está directamente (tabla UsuarioLocal)
+        // Solo cuenta la pertenencia directa (tabla usuario_local)
         List<UsuarioLocal> usuarioLocales = usuarioLocalRepository.findByUsuarioId(usuarioId);
         for (UsuarioLocal ul : usuarioLocales) {
             localIds.add(ul.getLocal().getId());
         }
 
-        // 2. Agregar locales de las bandas del usuario
-        List<Banda> bandasDelUsuario = bandaRepository.findAll().stream()
-                .filter(banda -> banda.getMiembros() != null &&
-                        banda.getMiembros().stream().anyMatch(m -> m.getId().equals(usuarioId)))
-                .collect(Collectors.toList());
-
-        for (Banda banda : bandasDelUsuario) {
-            if (banda.getLocal() != null) {
-                localIds.add(banda.getLocal().getId());
-            }
-        }
-
-        // 3. Obtener TODAS las reservas de esos locales
+        // Obtener TODAS las reservas de esos locales
         List<Reserva> todasReservas = new ArrayList<>();
         for (Long localId : localIds) {
             todasReservas.addAll(reservaRepository.findByLocalId(localId));
@@ -286,58 +274,16 @@ public class ReservaService {
         }
     }
 
+    /** Aprueban los demás miembros del local (tabla usuario_local). */
     private void crearAprobaciones(Reserva reserva) {
         Long localId = reserva.getLocal().getId();
         Long usuarioSolicitanteId = reserva.getUsuario().getId();
 
-        // Set para evitar duplicados
-        java.util.Set<Long> usuariosIds = new java.util.HashSet<>();
-
-        // 1. Agregar usuarios directos del local (tabla UsuarioLocal)
-        List<UsuarioLocal> usuariosDelLocal = usuarioLocalRepository.findByLocalId(localId);
-        for (UsuarioLocal ul : usuariosDelLocal) {
+        for (UsuarioLocal ul : usuarioLocalRepository.findByLocalId(localId)) {
             if (!ul.getUsuario().getId().equals(usuarioSolicitanteId)) {
-                usuariosIds.add(ul.getUsuario().getId());
-            }
-        }
-
-        // 2. Agregar miembros de TODAS las bandas que están en este local
-        List<Banda> bandasDelLocal = bandaRepository.findAll().stream()
-                .filter(banda -> banda.getLocal() != null && banda.getLocal().getId().equals(localId))
-                .collect(Collectors.toList());
-
-        for (Banda banda : bandasDelLocal) {
-            if (banda.getMiembros() != null) {
-                for (Usuario miembro : banda.getMiembros()) {
-                    if (!miembro.getId().equals(usuarioSolicitanteId)) {
-                        usuariosIds.add(miembro.getId());
-                    }
-                }
-            }
-        }
-
-        // 3. Crear aprobaciones para todos los usuarios únicos
-        for (Long usuarioId : usuariosIds) {
-            // Buscar el usuario completo
-            Optional<Usuario> usuarioOpt = usuariosDelLocal.stream()
-                    .map(UsuarioLocal::getUsuario)
-                    .filter(u -> u.getId().equals(usuarioId))
-                    .findFirst();
-
-            // Si no está en UsuarioLocal, buscarlo de las bandas
-            if (usuarioOpt.isEmpty()) {
-                for (Banda banda : bandasDelLocal) {
-                    usuarioOpt = banda.getMiembros().stream()
-                            .filter(u -> u.getId().equals(usuarioId))
-                            .findFirst();
-                    if (usuarioOpt.isPresent()) break;
-                }
-            }
-
-            if (usuarioOpt.isPresent()) {
                 ReservaAprobacion aprobacion = new ReservaAprobacion();
                 aprobacion.setReserva(reserva);
-                aprobacion.setUsuario(usuarioOpt.get());
+                aprobacion.setUsuario(ul.getUsuario());
                 aprobacion.setAprobada(null);
                 aprobacionRepository.save(aprobacion);
             }

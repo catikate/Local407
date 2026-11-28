@@ -8,6 +8,7 @@ import com.example.demo.repository.UsuarioRepository;
 import com.example.demo.repository.UsuarioLocalRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,14 @@ public class LocalService {
 
     public List<Local> findByAdminId(Long adminId) {
         return localRepository.findByAdminId(adminId);
+    }
+
+    /** Un local nuevo tiene como primer miembro a su admin. */
+    @Transactional
+    public Local crear(Local local) {
+        Local creado = localRepository.save(local);
+        usuarioLocalRepository.save(new UsuarioLocal(creado.getAdmin(), creado));
+        return creado;
     }
 
     public Local save(Local local) {

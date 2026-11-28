@@ -1,5 +1,8 @@
 package com.example.demo.service;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.example.demo.repository.UsuarioLocalRepository;
+import com.example.demo.model.UsuarioLocal;
 import com.example.demo.model.Invitacion;
 import com.example.demo.model.InvitacionEstado;
 import com.example.demo.repository.InvitacionRepository;
@@ -14,6 +17,9 @@ public class InvitacionService {
 
     @Autowired
     private InvitacionRepository invitacionRepository;
+
+    @Autowired
+    private UsuarioLocalRepository usuarioLocalRepository;
 
     public List<Invitacion> findAll() {
         return invitacionRepository.findAll();
@@ -37,6 +43,15 @@ public class InvitacionService {
 
     public List<Invitacion> findByEstado(InvitacionEstado estado) {
         return invitacionRepository.findByEstado(estado);
+    }
+
+    @Transactional
+    public Invitacion responder(Invitacion invitacion, InvitacionEstado respuesta) {
+        invitacion.setEstado(respuesta);
+        if (respuesta == InvitacionEstado.ACEPTADA) {
+            usuarioLocalRepository.save(new UsuarioLocal(invitacion.getA(), invitacion.getLocal()));
+        }
+        return invitacionRepository.save(invitacion);
     }
 
     public Invitacion save(Invitacion invitacion) {

@@ -18,8 +18,8 @@ import java.util.function.Function;
  * Quién puede hacer qué. La tabla completa está en docs/PERMISSIONS.md: cualquier
  * cambio aquí debe reflejarse allí.
  *
- * "Pertenecer a un local": ser su admin, estar en usuario_local o ser miembro de una
- * banda de ese local.
+ * "Pertenecer a un local": estar en usuario_local (su admin pertenece siempre). Estar en
+ * una banda nunca da acceso a un local, y solo cuentan las bandas de los locales propios.
  *
  * Los métodos exigir* lanzan UnauthorizedException (403).
  */
@@ -94,10 +94,9 @@ public class PermisosService {
         usuarioLocalRepository.findByUsuarioId(usuarioId).forEach(ul -> locales.add(ul.getLocal().getId()));
 
         Set<Long> bandas = new HashSet<>();
-        bandaRepository.findByMiembrosId(usuarioId).forEach(b -> {
-            bandas.add(b.getId());
-            locales.add(b.getLocal().getId());
-        });
+        bandaRepository.findByMiembrosId(usuarioId).stream()
+                .filter(b -> locales.contains(b.getLocal().getId()))
+                .forEach(b -> bandas.add(b.getId()));
         return new Pertenencia(usuarioId, locales, administrados, bandas);
     }
 
@@ -137,6 +136,18 @@ public class PermisosService {
         Pertenencia p = pertenencia(yo);
         exigir(p.bandas().contains(banda.getId())
                 || (banda.getLocal() != null && p.localesAdministrados().contains(banda.getLocal().getId())));
+    }
+
+    /** 409 si el usuario existe pero no pertenece al local. Si no existe, responde quien llama. */
+    public void exigirQueEsteEnLocal(Long usuarioId, Long localId) {
+        if (usuarioRepository.existsById(usuarioId) && !pertenencia(usuarioId).locales().contains(localId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Solo pueden estar en la banda los miembros del local");
+        }
+    }
+
+    public boolean esAdminDeLocal(Long yo, Long localId) {
+        return pertenencia(yo).localesAdministrados().contains(localId);
     }
 
     // --- Items ---

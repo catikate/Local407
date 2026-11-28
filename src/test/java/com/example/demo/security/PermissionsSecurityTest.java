@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Comprueba docs/PERMISSIONS.md.
  *
- * Reparto: "admin" administra el local; "owner" y "member" están en usuario_local;
- * "bandmate" solo pertenece al local por su banda (de la que owner también es miembro);
+ * Reparto: "admin" administra el local; "owner", "member" y "bandmate" están en
+ * usuario_local; owner y bandmate forman la banda;
  * "borrower" no tiene relación con el local: solo recibe un préstamo; "outsider"
  * administra otro local y no tiene nada que ver con este.
  */
@@ -63,7 +63,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
 
         space = localRepository.save(new Local("Space", stored(admin.id())));
         otherSpace = localRepository.save(new Local("Other space", stored(outsider.id())));
-        for (Session s : new Session[] {owner, member}) {
+        for (Session s : new Session[] {owner, member, bandmate}) {
             usuarioLocalRepository.save(new UsuarioLocal(stored(s.id()), space));
         }
         Banda newBand = new Banda("Band", space);
@@ -91,6 +91,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
 
         notification = notificacionRepository.save(new Notificacion(
                 stored(owner.id()), TipoNotificacion.values()[0], "Title", "Message"));
+        // Enviada por quien no es admin, como las anteriores a esta regla
         invitation = invitacionRepository.save(
                 new Invitacion(stored(member.id()), stored(borrower.id()), space));
     }
@@ -199,7 +200,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
                 "DELETE /api/notifications/{id}",
                 "PUT /api/bandas/{id}", "DELETE /api/bandas/{id}",
                 "POST /api/bandas/{bandaId}/miembros/{usuarioId}", "DELETE /api/bandas/{bandaId}/miembros/{usuarioId}",
-                "POST /api/bandas/{bandaId}/unirse/{usuarioId}",
+                "POST /api/bandas",
                 "GET /api/locales/admin/{adminId}", "PUT /api/locales/{id}", "DELETE /api/locales/{id}",
                 "POST /api/locales/{localId}/usuarios/{usuarioId}",
                 "DELETE /api/locales/{localId}/usuarios/{usuarioId}",
@@ -222,7 +223,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
         }
         for (String endpoint : new String[] {
                 "GET /api/bandas", "GET /api/bandas/{id}", "GET /api/bandas/local/{localId}",
-                "GET /api/bandas/search", "POST /api/bandas",
+                "GET /api/bandas/search",
                 "GET /api/locales", "GET /api/locales/{id}", "POST /api/locales",
                 "GET /api/usuarios", "GET /api/usuarios/{id}", "GET /api/usuarios/email/{email}",
                 "GET /api/notifications/{id}"}) { // 501, no implementado
@@ -269,10 +270,11 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
         assertThat(notificacionRepository.findById(notification.getId()).orElseThrow().getIsRead()).isFalse();
         assertThat(bandaRepository.findByMiembrosId(owner.id())).hasSize(1);
         assertThat(bandaRepository.findByMiembrosId(outsider.id())).isEmpty();
+        assertThat(bandaRepository.findByLocalId(space.getId())).hasSize(1);
         assertThat(localRepository.findById(space.getId()).orElseThrow().getNombre()).isEqualTo("Space");
         assertThat(invitacionRepository.findById(invitation.getId()).orElseThrow().getEstado())
                 .isEqualTo(InvitacionEstado.PENDIENTE);
-        assertThat(usuarioLocalRepository.findByLocalId(space.getId())).hasSize(2);
+        assertThat(usuarioLocalRepository.findByLocalId(space.getId())).hasSize(3);
     }
 
     private String outsiderPath(String pattern) {
@@ -314,6 +316,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
             case "POST /api/reservas", "PUT /api/reservas/{id}" ->
                     bookingBody(day.plusHours(14), day.plusHours(15), false);
             case "PUT /api/reservas/aprobaciones/{aprobacionId}" -> Map.of("aprobada", true);
+            case "POST /api/bandas" -> Map.of("nombre", "Intruders", "local", ref(space.getId()));
             case "PUT /api/bandas/{id}" -> Map.of("nombre", "Hijacked", "local", ref(otherSpace.getId()));
             case "PUT /api/locales/{id}" -> Map.of("nombre", "Hijacked", "admin", ref(outsider));
             case "POST /api/invitaciones" -> Map.of("a", ref(member), "local", ref(space.getId()));
@@ -532,17 +535,116 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
     }
 
     @Test
-    void usersCanOnlyJoinABandThemselvesAndNewBandsStartEmpty() {
-        forbidden("POST", "/api/bandas/" + band.getId() + "/unirse/" + member.id(), null, owner, admin);
+    void newBandsNeedASpaceMemberAndStartWithOnlyTheirCreator() {
+        Map<String, Object> body = Map.of("id", band.getId(), "nombre", "New", "local", ref(space.getId()),
+                "miembros", List.of(ref(owner), ref(outsider)));
+        forbidden("POST", "/api/bandas", body, borrower, outsider);
 
-        HttpResponse<String> response = send("POST", "/api/bandas", Map.of(
-                "id", band.getId(), "nombre", "New", "local", ref(space.getId()),
-                "miembros", List.of(ref(owner))), outsider.token());
+        HttpResponse<String> response = send("POST", "/api/bandas", body, member.token());
 
         assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(json(response).get("id").asLong()).isNotEqualTo(band.getId());
+        long createdId = json(response).get("id").asLong();
+        assertThat(createdId).isNotEqualTo(band.getId());
         assertThat(bandaRepository.findById(band.getId()).orElseThrow().getNombre()).isEqualTo("Band");
+        assertThat(bandaRepository.findByMiembrosId(member.id())).extracting(Banda::getId)
+                .containsExactly(createdId);
         assertThat(bandaRepository.findByMiembrosId(owner.id())).hasSize(1);
+        assertThat(bandaRepository.findByMiembrosId(outsider.id())).isEmpty();
+    }
+
+    @Test
+    void nobodyCanJoinABandOnTheirOwn() {
+        assertThat(status("POST", "/api/bandas/" + band.getId() + "/unirse/" + outsider.id(), null, outsider))
+                .isEqualTo(404);
+
+        assertThat(bandaRepository.findByMiembrosId(outsider.id())).isEmpty();
+        forbidden("GET", spaceBookings(), null, outsider);
+    }
+
+    @Test
+    void onlySpaceMembersCanBeAddedToABand() {
+        String members = "/api/bandas/" + band.getId() + "/miembros/";
+        for (Session who : new Session[] {owner, bandmate, admin}) {
+            assertThat(status("POST", members + outsider.id(), null, who)).isEqualTo(409);
+        }
+        assertThat(bandaRepository.findByMiembrosId(outsider.id())).isEmpty();
+        forbidden("GET", spaceBookings(), null, outsider);
+        assertThat(status("POST", members + 999_999, null, owner)).isEqualTo(404);
+
+        assertThat(status("POST", members + member.id(), null, owner)).isEqualTo(200);
+        assertThat(status("POST", members + admin.id(), null, admin)).isEqualTo(200);
+    }
+
+    @Test
+    void aBandNeverGivesAccessToItsSpace() {
+        // bandmate sigue en la banda, pero deja de pertenecer al local
+        usuarioLocalRepository.deleteById(new UsuarioLocal.UsuarioLocalId(bandmate.id(), space.getId()));
+        assertThat(bandaRepository.findByMiembrosId(bandmate.id())).hasSize(1);
+
+        forbidden("GET", spaceBookings(), null, bandmate);
+        forbidden("GET", "/api/items/" + item.getId(), null, bandmate);
+        forbidden("GET", "/api/usuario-locales/local/" + space.getId(), null, bandmate);
+        // Tampoco gestiona ya la banda ni su equipo
+        forbidden("PUT", "/api/bandas/" + band.getId(), Map.of("nombre", "x"), bandmate);
+        forbidden("PUT", "/api/items/" + bandItem.getId(), itemBody(Map.of()), bandmate);
+        // Las listas que se calculaban a partir de sus bandas tampoco muestran nada del local
+        String mine = "/api/reservas/usuario/" + bandmate.id();
+        assertThat(ids(mine + "/compartidas", bandmate)).isEmpty();
+        assertThat(ids(mine + "/calendario?year=" + day.getYear() + "&month=" + day.getMonthValue(), bandmate))
+                .isEmpty();
+        assertThat(ids("/api/items/usuario/" + bandmate.id() + "/locales", bandmate)).isEmpty();
+        // Salir de la banda sigue siendo posible
+        assertThat(status("DELETE", "/api/bandas/" + band.getId() + "/miembros/" + bandmate.id(),
+                null, bandmate)).isEqualTo(200);
+    }
+
+    @Test
+    void spaceMembersSeeTheirSpaceAndTheirBandsInListsAndCalendar() {
+        String mine = "/api/reservas/usuario/" + bandmate.id();
+
+        assertThat(ids(mine + "/compartidas", bandmate)).contains(booking.getId());
+        assertThat(ids(mine + "/calendario?year=" + day.getYear() + "&month=" + day.getMonthValue(), bandmate))
+                .contains(booking.getId());
+        assertThat(ids("/api/items/usuario/" + bandmate.id() + "/locales", bandmate)).contains(item.getId());
+    }
+
+    @Test
+    void fullDayRehearsalsAreApprovedByDirectMembersOnly() {
+        usuarioLocalRepository.deleteById(new UsuarioLocal.UsuarioLocalId(bandmate.id(), space.getId()));
+        Map<String, Object> body = bookingBody(day.plusDays(5).plusHours(1), day.plusDays(5).plusHours(23), true);
+
+        HttpResponse<String> response = send("POST", "/api/reservas", body, owner.token());
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(aprobacionRepository.findByReservaId(json(response).get("id").asLong()))
+                .extracting(a -> a.getUsuario().getId())
+                .containsExactly(member.id());
+    }
+
+    @Test
+    void movingABandNeedsTheTargetAdminAndEveryMemberAlreadyThere() {
+        String path = "/api/bandas/" + band.getId();
+        Map<String, Object> move = Map.of("nombre", "Band", "local", ref(otherSpace.getId()));
+        usuarioLocalRepository.save(new UsuarioLocal(stored(bandmate.id()), otherSpace));
+        // Pertenecer al destino no basta: hay que ser su admin
+        forbidden("PUT", path, move, bandmate, admin);
+
+        // outsider administra el destino y ahora también está en la banda y en su local actual
+        usuarioLocalRepository.save(new UsuarioLocal(stored(outsider.id()), space));
+        assertThat(status("POST", path + "/miembros/" + outsider.id(), null, admin)).isEqualTo(200);
+        // owner no pertenece al destino
+        assertThat(status("PUT", path, move, outsider)).isEqualTo(409);
+        assertThat(bandaRepository.findById(band.getId()).orElseThrow().getLocal().getId())
+                .isEqualTo(space.getId());
+
+        usuarioLocalRepository.save(new UsuarioLocal(stored(owner.id()), otherSpace));
+        assertThat(status("PUT", path, move, outsider)).isEqualTo(200);
+        assertThat(bandaRepository.findById(band.getId()).orElseThrow().getLocal().getId())
+                .isEqualTo(otherSpace.getId());
+    }
+
+    private String spaceBookings() {
+        return "/api/reservas/local/" + space.getId();
     }
 
     // --- Locales y membresías ---
@@ -572,8 +674,11 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
         long createdId = json(response).get("id").asLong();
         assertThat(createdId).isNotEqualTo(space.getId());
         assertThat(localRepository.findById(createdId).orElseThrow().getAdmin().getId()).isEqualTo(outsider.id());
-        assertThat(usuarioLocalRepository.findByLocalId(createdId)).isEmpty();
+        assertThat(usuarioLocalRepository.findByLocalId(createdId))
+                .extracting(m -> m.getUsuario().getId()).containsExactly(outsider.id());
         assertThat(localRepository.findById(space.getId()).orElseThrow().getNombre()).isEqualTo("Space");
+        assertThat(status("DELETE", "/api/locales/" + createdId, null, outsider)).isEqualTo(204);
+        assertThat(usuarioLocalRepository.findByLocalId(createdId)).isEmpty();
     }
 
     @Test
@@ -609,16 +714,58 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
     }
 
     @Test
-    void invitationsAreSentBySpaceMembersInTheirOwnName() {
-        Map<String, Object> body = Map.of("id", invitation.getId(), "de", ref(admin), "a", ref(outsider),
+    void invitationsAreSentOnlyByTheSpaceAdminInTheirOwnName() {
+        Map<String, Object> body = Map.of("id", invitation.getId(), "de", ref(member), "a", ref(outsider),
                 "local", ref(space.getId()), "estado", "ACEPTADA");
-        forbidden("POST", "/api/invitaciones", body, borrower, outsider);
+        forbidden("POST", "/api/invitaciones", body, owner, member, bandmate, borrower, outsider);
 
-        HttpResponse<String> response = send("POST", "/api/invitaciones", body, bandmate.token());
+        HttpResponse<String> response = send("POST", "/api/invitaciones", body, admin.token());
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(json(response).get("id").asLong()).isNotEqualTo(invitation.getId());
-        assertThat(json(response).get("de").get("id").asLong()).isEqualTo(bandmate.id());
+        assertThat(json(response).get("de").get("id").asLong()).isEqualTo(admin.id());
         assertThat(json(response).get("estado").asText()).isEqualTo("PENDIENTE");
+        forbidden("GET", spaceBookings(), null, outsider);
+    }
+
+    @Test
+    void acceptingAnInvitationAddsTheMembershipOnlyOnce() {
+        Invitacion sent = invitacionRepository.save(
+                new Invitacion(stored(admin.id()), stored(outsider.id()), space));
+        String path = "/api/invitaciones/" + sent.getId();
+        assertThat(status("PUT", path, Map.of("estado", "PENDIENTE"), outsider)).isEqualTo(400);
+        assertThat(status("PUT", path, Map.of(), outsider)).isEqualTo(400);
+
+        assertThat(status("PUT", path, Map.of("estado", "ACEPTADA"), outsider)).isEqualTo(200);
+        allowed(spaceBookings(), outsider);
+
+        // Si el admin lo expulsa, no puede volver a entrar con la misma invitación
+        assertThat(status("DELETE", "/api/locales/" + space.getId() + "/usuarios/" + outsider.id(),
+                null, admin)).isEqualTo(200);
+        assertThat(status("PUT", path, Map.of("estado", "ACEPTADA"), outsider)).isEqualTo(409);
+        forbidden("GET", spaceBookings(), null, outsider);
+    }
+
+    @Test
+    void aRejectedInvitationCannotBeAcceptedLater() {
+        Invitacion sent = invitacionRepository.save(
+                new Invitacion(stored(admin.id()), stored(outsider.id()), space));
+        String path = "/api/invitaciones/" + sent.getId();
+
+        assertThat(status("PUT", path, Map.of("estado", "RECHAZADA"), outsider)).isEqualTo(200);
+
+        assertThat(status("PUT", path, Map.of("estado", "ACEPTADA"), outsider)).isEqualTo(409);
+        forbidden("GET", spaceBookings(), null, outsider);
+    }
+
+    @Test
+    void pendingInvitationsFromNonAdminsDoNotGiveAccess() {
+        String path = "/api/invitaciones/" + invitation.getId();
+
+        assertThat(status("PUT", path, Map.of("estado", "ACEPTADA"), borrower)).isEqualTo(409);
+
+        assertThat(invitacionRepository.findById(invitation.getId()).orElseThrow().getEstado())
+                .isEqualTo(InvitacionEstado.PENDIENTE);
+        forbidden("GET", spaceBookings(), null, borrower);
     }
 }

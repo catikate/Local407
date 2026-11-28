@@ -51,7 +51,7 @@ public class LocalController {
         if (request.getColor() != null) {
             local.setColor(request.getColor());
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(localService.save(local));
+        return ResponseEntity.status(HttpStatus.CREATED).body(localService.crear(local));
     }
 
     @PutMapping("/{id}")

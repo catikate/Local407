@@ -67,7 +67,10 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
            "LEFT JOIN l.usuarioLocales ul " +
            "WHERE (" +
            "  r.usuario.id = :usuarioId OR " +
-           "  r.banda.id IN (SELECT b.id FROM Banda b JOIN b.miembros m WHERE m.id = :usuarioId) OR " +
+           // Las de sus bandas solo si sigue perteneciendo al local de la banda
+           "  r.banda.id IN (SELECT b.id FROM Banda b JOIN b.miembros m WHERE m.id = :usuarioId " +
+           "      AND (b.local.admin.id = :usuarioId OR EXISTS (SELECT x FROM UsuarioLocal x " +
+           "          WHERE x.local.id = b.local.id AND x.usuario.id = :usuarioId))) OR " +
            "  ul.usuario.id = :usuarioId" +
            ") " +
            "AND ((r.fechaInicio >= :startDate AND r.fechaInicio < :endDate) OR " +
