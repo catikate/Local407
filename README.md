@@ -74,7 +74,7 @@ With the `demo` Spring profile the backend creates sample data on startup. It is
 
 It also creates 1 local (**Local 407**), 2 bands (**Los Reverb**, **Cuerdas Sueltas**), 6 items, 1 confirmed rehearsal (tomorrow, 18:00-20:00) and 1 active loan.
 
-> ⚠️ These credentials are public and for local demos only. To start with an empty database, set `SPRING_PROFILES_ACTIVE=` (empty) in `.env`, or do not use the `demo` profile.
+> ⚠️ These credentials are public and for local demos only. To start with an empty database, set `SPRING_PROFILES_ACTIVE=` (empty) in `.env`, or do not use the `demo` profile. With Docker Compose you must then also set your own `JWT_SECRET` in `.env`: the default one is public and only accepted with the `demo` profile.
 
 ## Screenshots
 
@@ -128,6 +128,8 @@ Run the pieces yourself instead of the full compose stack.
 cp .env.example .env
 # Edit .env: DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET, MAIL_USERNAME, MAIL_PASSWORD
 ```
+
+`JWT_SECRET` must have at least 32 characters (for example, the output of `openssl rand -base64 48`). The backend does not start with a shorter one, or with the demo key from `compose.yaml` unless the `demo` profile is active.
 
 > ⚠️ Never commit credentials. The `.env` file is gitignored.
 

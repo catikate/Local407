@@ -4,6 +4,8 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -20,8 +22,27 @@ public class JwtUtil {
     private final SecretKey SECRET_KEY;
     private static final long JWT_TOKEN_VALIDITY = 1000 * 60 * 60 * 10; // 10 hours
 
-    public JwtUtil(@Value("${jwt.secret}") String secret) {
+    static final int MIN_SECRET_LENGTH = 32;
+
+    /** La clave por defecto de compose.yaml. Es pública: solo vale con el perfil "demo". */
+    static final String PUBLIC_DEMO_SECRET = "local407-demo-only-secret-key-change-me-0123456789";
+
+    public JwtUtil(@Value("${jwt.secret}") String secret, Environment environment) {
+        comprobarClave(secret, environment);
         this.SECRET_KEY = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Impide arrancar con una clave débil o conocida. El mensaje nunca incluye la clave. */
+    private static void comprobarClave(String secret, Environment environment) {
+        if (secret.length() < MIN_SECRET_LENGTH) {
+            throw new IllegalStateException(
+                    "JWT_SECRET debe tener al menos " + MIN_SECRET_LENGTH + " caracteres");
+        }
+        if (PUBLIC_DEMO_SECRET.equals(secret) && !environment.acceptsProfiles(Profiles.of("demo"))) {
+            throw new IllegalStateException(
+                    "JWT_SECRET es la clave pública de demo, que solo se admite con el perfil \"demo\". "
+                            + "Define tu propia clave");
+        }
     }
 
     public String extractEmail(String token) {
