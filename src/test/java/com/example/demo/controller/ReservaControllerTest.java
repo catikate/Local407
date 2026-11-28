@@ -2,6 +2,8 @@ package com.example.demo.controller;
 
 import com.example.demo.dto.CalendarEventDTO;
 import com.example.demo.model.*;
+import com.example.demo.security.AuthenticatedUser;
+import com.example.demo.service.PermisosService;
 import com.example.demo.service.ReservaService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,8 +32,13 @@ class ReservaControllerTest {
     @Mock
     private ReservaService reservaService;
 
+    @Mock
+    private PermisosService permisos; // las reglas se prueban en PermissionsSecurityTest
+
     @InjectMocks
     private ReservaController reservaController;
+
+    private final AuthenticatedUser yo = new AuthenticatedUser(1L, "test@example.com");
 
     private Reserva testReserva;
     private Usuario testUsuario;
@@ -68,8 +75,9 @@ class ReservaControllerTest {
     void testGetAllReservas_ReturnsListOfReservas() {
         List<Reserva> reservas = Arrays.asList(testReserva);
         when(reservaService.findAll()).thenReturn(reservas);
+        when(permisos.reservasVisibles(1L, reservas)).thenReturn(reservas);
 
-        List<Reserva> result = reservaController.getAllReservas();
+        List<Reserva> result = reservaController.getAllReservas(yo);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getId()).isEqualTo(1L);
@@ -80,7 +88,7 @@ class ReservaControllerTest {
     void testGetReservaById_WithExistingId_ReturnsReserva() {
         when(reservaService.findById(1L)).thenReturn(Optional.of(testReserva));
 
-        ResponseEntity<Reserva> response = reservaController.getReservaById(1L);
+        ResponseEntity<Reserva> response = reservaController.getReservaById(1L, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -92,7 +100,7 @@ class ReservaControllerTest {
     void testGetReservaById_WithNonExistingId_ReturnsNotFound() {
         when(reservaService.findById(999L)).thenReturn(Optional.empty());
 
-        ResponseEntity<Reserva> response = reservaController.getReservaById(999L);
+        ResponseEntity<Reserva> response = reservaController.getReservaById(999L, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verify(reservaService, times(1)).findById(999L);
@@ -103,7 +111,7 @@ class ReservaControllerTest {
         List<Reserva> reservas = Arrays.asList(testReserva);
         when(reservaService.findByUsuarioId(1L)).thenReturn(reservas);
 
-        List<Reserva> result = reservaController.getReservasByUsuario(1L);
+        List<Reserva> result = reservaController.getReservasByUsuario(1L, yo);
 
         assertThat(result).hasSize(1);
         verify(reservaService, times(1)).findByUsuarioId(1L);
@@ -114,7 +122,7 @@ class ReservaControllerTest {
         List<Reserva> reservas = Arrays.asList(testReserva);
         when(reservaService.findByLocalId(1L)).thenReturn(reservas);
 
-        List<Reserva> result = reservaController.getReservasByLocal(1L);
+        List<Reserva> result = reservaController.getReservasByLocal(1L, yo);
 
         assertThat(result).hasSize(1);
         verify(reservaService, times(1)).findByLocalId(1L);
@@ -124,8 +132,9 @@ class ReservaControllerTest {
     void testGetReservasByEstado_ReturnsFilteredList() {
         List<Reserva> reservas = Arrays.asList(testReserva);
         when(reservaService.findByEstado(ReservaEstado.CONFIRMADA)).thenReturn(reservas);
+        when(permisos.reservasVisibles(1L, reservas)).thenReturn(reservas);
 
-        List<Reserva> result = reservaController.getReservasByEstado(ReservaEstado.CONFIRMADA);
+        List<Reserva> result = reservaController.getReservasByEstado(ReservaEstado.CONFIRMADA, yo);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getEstado()).isEqualTo(ReservaEstado.CONFIRMADA);
@@ -136,7 +145,7 @@ class ReservaControllerTest {
     void testCreateReserva_WithValidData_ReturnsCreated() {
         when(reservaService.save(any(Reserva.class))).thenReturn(testReserva);
 
-        ResponseEntity<?> response = reservaController.createReserva(testReserva);
+        ResponseEntity<?> response = reservaController.createReserva(testReserva, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         verify(reservaService, times(1)).save(any(Reserva.class));
@@ -147,7 +156,7 @@ class ReservaControllerTest {
         when(reservaService.save(any(Reserva.class)))
                 .thenThrow(new IllegalArgumentException("La fecha de inicio debe ser anterior a la fecha de fin"));
 
-        ResponseEntity<?> response = reservaController.createReserva(testReserva);
+        ResponseEntity<?> response = reservaController.createReserva(testReserva, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(reservaService, times(1)).save(any(Reserva.class));
@@ -158,7 +167,7 @@ class ReservaControllerTest {
         when(reservaService.save(any(Reserva.class)))
                 .thenThrow(new IllegalStateException("Ya existe una reserva en ese horario"));
 
-        ResponseEntity<?> response = reservaController.createReserva(testReserva);
+        ResponseEntity<?> response = reservaController.createReserva(testReserva, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(reservaService, times(1)).save(any(Reserva.class));
@@ -169,7 +178,7 @@ class ReservaControllerTest {
         when(reservaService.findById(1L)).thenReturn(Optional.of(testReserva));
         when(reservaService.save(any(Reserva.class))).thenReturn(testReserva);
 
-        ResponseEntity<?> response = reservaController.updateReserva(1L, testReserva);
+        ResponseEntity<?> response = reservaController.updateReserva(1L, testReserva, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(reservaService, times(1)).findById(1L);
@@ -180,7 +189,7 @@ class ReservaControllerTest {
     void testUpdateReserva_WithNonExistingId_ReturnsNotFound() {
         when(reservaService.findById(999L)).thenReturn(Optional.empty());
 
-        ResponseEntity<?> response = reservaController.updateReserva(999L, testReserva);
+        ResponseEntity<?> response = reservaController.updateReserva(999L, testReserva, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verify(reservaService, times(1)).findById(999L);
@@ -192,7 +201,7 @@ class ReservaControllerTest {
         when(reservaService.findById(1L)).thenReturn(Optional.of(testReserva));
         doNothing().when(reservaService).deleteById(1L);
 
-        ResponseEntity<Void> response = reservaController.deleteReserva(1L);
+        ResponseEntity<Void> response = reservaController.deleteReserva(1L, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         verify(reservaService, times(1)).findById(1L);
@@ -203,7 +212,7 @@ class ReservaControllerTest {
     void testDeleteReserva_WithNonExistingId_ReturnsNotFound() {
         when(reservaService.findById(999L)).thenReturn(Optional.empty());
 
-        ResponseEntity<Void> response = reservaController.deleteReserva(999L);
+        ResponseEntity<Void> response = reservaController.deleteReserva(999L, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verify(reservaService, times(1)).findById(999L);
@@ -215,7 +224,7 @@ class ReservaControllerTest {
         List<ReservaAprobacion> aprobaciones = Arrays.asList(testAprobacion);
         when(reservaService.findAprobacionesByReservaId(1L)).thenReturn(aprobaciones);
 
-        List<ReservaAprobacion> result = reservaController.getAprobacionesByReserva(1L);
+        List<ReservaAprobacion> result = reservaController.getAprobacionesByReserva(1L, yo);
 
         assertThat(result).hasSize(1);
         verify(reservaService, times(1)).findAprobacionesByReservaId(1L);
@@ -226,7 +235,7 @@ class ReservaControllerTest {
         List<ReservaAprobacion> aprobaciones = Arrays.asList(testAprobacion);
         when(reservaService.findAprobacionesPendientesByUsuarioId(1L)).thenReturn(aprobaciones);
 
-        List<ReservaAprobacion> result = reservaController.getAprobacionesPendientesByUsuario(1L);
+        List<ReservaAprobacion> result = reservaController.getAprobacionesPendientesByUsuario(1L, yo);
 
         assertThat(result).hasSize(1);
         verify(reservaService, times(1)).findAprobacionesPendientesByUsuarioId(1L);
@@ -237,7 +246,7 @@ class ReservaControllerTest {
         doNothing().when(reservaService).responderAprobacion(1L, true);
 
         Map<String, Boolean> body = Map.of("aprobada", true);
-        ResponseEntity<?> response = reservaController.responderAprobacion(1L, body);
+        ResponseEntity<?> response = reservaController.responderAprobacion(1L, body, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(reservaService, times(1)).responderAprobacion(1L, true);
@@ -246,7 +255,7 @@ class ReservaControllerTest {
     @Test
     void testResponderAprobacion_WithMissingField_ReturnsBadRequest() {
         Map<String, Boolean> body = Map.of();
-        ResponseEntity<?> response = reservaController.responderAprobacion(1L, body);
+        ResponseEntity<?> response = reservaController.responderAprobacion(1L, body, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(reservaService, never()).responderAprobacion(anyLong(), any());
@@ -258,7 +267,7 @@ class ReservaControllerTest {
                 .when(reservaService).responderAprobacion(999L, true);
 
         Map<String, Boolean> body = Map.of("aprobada", true);
-        ResponseEntity<?> response = reservaController.responderAprobacion(999L, body);
+        ResponseEntity<?> response = reservaController.responderAprobacion(999L, body, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(reservaService, times(1)).responderAprobacion(999L, true);
@@ -276,7 +285,7 @@ class ReservaControllerTest {
                 .thenReturn(reservas);
 
         ResponseEntity<List<CalendarEventDTO>> response =
-            reservaController.getCalendarEvents(1L, 2025, 1);
+            reservaController.getCalendarEvents(1L, 2025, 1, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -293,7 +302,7 @@ class ReservaControllerTest {
                 .thenReturn(Arrays.asList());
 
         ResponseEntity<List<CalendarEventDTO>> response =
-            reservaController.getCalendarEvents(1L, 2025, 12);
+            reservaController.getCalendarEvents(1L, 2025, 12, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -315,7 +324,7 @@ class ReservaControllerTest {
                 .thenReturn(Arrays.asList(testReserva));
 
         ResponseEntity<List<CalendarEventDTO>> response =
-            reservaController.getCalendarEvents(1L, 2025, 1);
+            reservaController.getCalendarEvents(1L, 2025, 1, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -339,7 +348,7 @@ class ReservaControllerTest {
 
         when(reservaService.save(any(Reserva.class))).thenReturn(testReserva);
 
-        ResponseEntity<?> response = reservaController.createReserva(reservaSinTipo);
+        ResponseEntity<?> response = reservaController.createReserva(reservaSinTipo, yo);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         // Verificar que se llamó save con una reserva que tiene tipoEvento ENSAYO

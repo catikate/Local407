@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface BandaRepository extends JpaRepository<Banda, Long> {
     List<Banda> findByLocalId(Long localId);
+    List<Banda> findByMiembrosId(Long usuarioId);
     List<Banda> findByNombreContainingIgnoreCase(String nombre);
 }

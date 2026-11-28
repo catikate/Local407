@@ -139,7 +139,6 @@ class SecurityRegressionTest extends HttpSecurityTestBase {
     @Test
     void noResponseContainsAPassword() {
         long ana = demoUser(DemoDataSeeder.ADMIN_EMAIL).getId();
-        long bruno = demoUser(DemoDataSeeder.MEMBER_EMAIL).getId();
         long carla = demoUser(DemoDataSeeder.GUEST_EMAIL).getId();
         String token = loginDemo(DemoDataSeeder.ADMIN_EMAIL);
         long local = localRepository.findByAdminId(ana).get(0).getId();
@@ -147,6 +146,9 @@ class SecurityRegressionTest extends HttpSecurityTestBase {
         // Datos que la demo no crea, para que ninguna lista quede vacía
         invitacionRepository.save(new Invitacion(
                 demoUser(DemoDataSeeder.ADMIN_EMAIL), demoUser(DemoDataSeeder.MEMBER_EMAIL),
+                localRepository.findById(local).orElseThrow()));
+        invitacionRepository.save(new Invitacion(
+                demoUser(DemoDataSeeder.MEMBER_EMAIL), demoUser(DemoDataSeeder.ADMIN_EMAIL),
                 localRepository.findById(local).orElseThrow()));
 
         // Respuestas de escritura que devuelven usuarios (directamente o anidados)
@@ -157,7 +159,8 @@ class SecurityRegressionTest extends HttpSecurityTestBase {
                 "fechaInicio", day.plusHours(1).toString(), "fechaFin", day.plusHours(23).toString()), token);
         assertWrite("POST", "/api/bandas/1/miembros/" + carla, null, token);
         assertWrite("DELETE", "/api/bandas/1/miembros/" + carla, null, token);
-        assertWrite("POST", "/api/bandas/1/unirse/" + carla, null, token);
+        // Unirse solo puede hacerlo el propio usuario
+        assertWrite("POST", "/api/bandas/1/unirse/" + carla, null, loginDemo(DemoDataSeeder.GUEST_EMAIL));
         assertWrite("POST", "/api/locales/" + local + "/usuarios/" + carla, null, token);
         assertWrite("POST", "/api/locales", Map.of("nombre", "Otro local", "admin", Map.of("id", ana)), token);
         assertWrite("PUT", "/api/usuarios/" + ana, Map.of("nombre", "Ana"), token);
@@ -175,8 +178,9 @@ class SecurityRegressionTest extends HttpSecurityTestBase {
         values.put("usuarioId", String.valueOf(ana));
         values.put("adminId", String.valueOf(ana));
         values.put("deId", String.valueOf(ana));
-        values.put("aId", String.valueOf(bruno));
-        values.put("prestadoAId", String.valueOf(carla));
+        // Las consultas "por usuario" solo se permiten sobre uno mismo
+        values.put("aId", String.valueOf(ana));
+        values.put("prestadoAId", String.valueOf(ana));
         values.put("localId", String.valueOf(local));
         values.put("bandaId", "1");
         values.put("itemId", "1");
