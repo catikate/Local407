@@ -84,7 +84,7 @@ public class BandaController {
         return bandaService.findById(id)
                 .map(banda -> {
                     permisos.exigirGestionarBanda(yo.id(), banda);
-                    bandaService.deleteById(id);
+                    bandaService.eliminar(id);
                     return ResponseEntity.noContent().<Void>build();
                 })
                 .orElse(ResponseEntity.notFound().build());

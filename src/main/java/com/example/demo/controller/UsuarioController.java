@@ -1,5 +1,8 @@
 package com.example.demo.controller;
 
+import com.example.demo.repository.ItemRepository;
+import com.example.demo.exception.ConflictException;
+import com.example.demo.repository.LocalRepository;
 import com.example.demo.dto.UpdateUsuarioRequest;
 import com.example.demo.model.Usuario;
 import com.example.demo.security.AuthenticatedUser;
@@ -19,6 +22,12 @@ public class UsuarioController {
 
     @Autowired
     private UsuarioService usuarioService;
+
+    @Autowired
+    private LocalRepository localRepository;
+
+    @Autowired
+    private ItemRepository itemRepository;
 
     @GetMapping
     public ResponseEntity<List<Usuario>> getAllUsuarios() {
@@ -90,7 +99,23 @@ public class UsuarioController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         if (usuarioService.findById(id).isPresent()) {
-            usuarioService.deleteById(id);
+            if (!localRepository.findByAdminId(id).isEmpty()) {
+                throw new ConflictException("Administras un local: traspasa su función o bórralo antes "
+                        + "de eliminar tu cuenta");
+            }
+            // Al borrar la cuenta se borran sus items (campo deprecated "usuario"). En datos
+            // antiguos, uno de una banda o de otra persona puede tener todavía ese campo
+            boolean arrastraEquipoAjeno = itemRepository.findByUsuarioId(id).stream()
+                    .anyMatch(item -> item.getPropietarioBanda() != null
+                            || (item.getPropietarioUsuario() != null
+                                    && !item.getPropietarioUsuario().getId().equals(id)));
+            if (arrastraEquipoAjeno) {
+                throw new ConflictException("Hay equipo de una banda o de otra persona asociado a tu cuenta "
+                        + "y se borraría con ella");
+            }
+            ConflictException.siQuedanDatosVinculados(() -> usuarioService.deleteById(id),
+                    "La cuenta todavía tiene bandas, reservas, préstamos u otros datos vinculados "
+                            + "y no se puede eliminar");
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();

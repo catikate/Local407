@@ -1,5 +1,7 @@
 package com.example.demo.service;
 
+import com.example.demo.exception.ConflictException;
+import com.example.demo.repository.ItemRepository;
 import com.example.demo.model.Banda;
 import com.example.demo.model.Usuario;
 import com.example.demo.repository.BandaRepository;
@@ -15,6 +17,9 @@ public class BandaService {
 
     @Autowired
     private BandaRepository bandaRepository;
+
+    @Autowired
+    private ItemRepository itemRepository;
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -41,6 +46,15 @@ public class BandaService {
 
     public void deleteById(Long id) {
         bandaRepository.deleteById(id);
+    }
+
+    /** Una banda con equipo no se borra: se borraría con ella. */
+    public void eliminar(Long bandaId) {
+        if (itemRepository.existsByPropietarioBandaId(bandaId)) {
+            throw new ConflictException("La banda tiene equipo: sus miembros deben borrarlo antes");
+        }
+        ConflictException.siQuedanDatosVinculados(() -> bandaRepository.deleteById(bandaId),
+                "La banda todavía tiene reservas o préstamos vinculados");
     }
 
     public Banda addMiembro(Long bandaId, Long usuarioId) {

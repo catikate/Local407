@@ -1,5 +1,6 @@
 package com.example.demo.controller;
 
+import com.example.demo.service.MembresiaService;
 import com.example.demo.dto.UsuarioLocalRequest;
 import com.example.demo.model.Local;
 import com.example.demo.model.Usuario;
@@ -25,6 +26,9 @@ public class UsuarioLocalController {
 
     @Autowired
     private PermisosService permisos;
+
+    @Autowired
+    private MembresiaService membresias;
 
     @GetMapping
     public ResponseEntity<List<UsuarioLocal>> getAllUsuarioLocales(@AuthenticationPrincipal AuthenticatedUser yo) {
@@ -60,10 +64,11 @@ public class UsuarioLocalController {
                                                    @AuthenticationPrincipal AuthenticatedUser yo) {
         permisos.exigirSalirOAdminDeLocal(yo.id(), usuarioId, localId);
         UsuarioLocalId id = new UsuarioLocalId(usuarioId, localId);
-        if (usuarioLocalService.findById(id).isPresent()) {
-            usuarioLocalService.deleteById(id);
-            return ResponseEntity.noContent().build();
-        }
-        return ResponseEntity.notFound().build();
+        return usuarioLocalService.findById(id)
+                .map(membresia -> {
+                    membresias.salir(usuarioId, membresia.getLocal());
+                    return ResponseEntity.noContent().<Void>build();
+                })
+                .orElse(ResponseEntity.notFound().build());
     }
 }

@@ -6,7 +6,8 @@ controllers, and are tested in
 [`PermissionsSecurityTest`](../src/test/java/com/example/demo/security/PermissionsSecurityTest.java).
 Change this file together with them.
 
-Some admin rules are still to be built. See [Known gaps](#known-gaps).
+Refusals that depend on the current data answer `409` with the reason in `error`.
+See also [Known gaps](#known-gaps).
 
 Databases created before direct membership need a
 [one-time update](../db/2026-11-direct-membership/README.md).
@@ -38,6 +39,10 @@ Databases created before direct membership need a
 | List, view, find by email | Any logged-in user |
 | Update, delete | The account owner |
 
+Deleting an account never deletes a space or anyone else's items. It is refused (`409`) while
+the person administers a space, or while bands, bookings, loans, notifications or other records
+are still linked to the account. Deleting it also deletes the person's own items.
+
 Users are created only through `/api/auth/register`.
 
 ## Spaces (`/api/locales`)
@@ -47,9 +52,16 @@ Users are created only through `/api/auth/register`.
 | List, view | Any logged-in user |
 | List by admin | That admin |
 | Create | Any logged-in user, who becomes its admin and first member |
-| Rename, recolour, delete | Space admin. The admin cannot be changed |
+| Rename, recolour, delete | Space admin. See [Deleting a space](#deleting-a-space) |
+| Transfer the admin role | Space admin, to another member (`409` otherwise). The previous admin stays as a member |
 | Add a user | Space admin |
 | Remove a user | Space admin, or the user themselves |
+
+### Deleting a space
+
+Refused (`409`) while the space holds, or is the home of, items belonging to anyone but the
+admin, bands included. It is also refused while bands, bookings, loans or items are still
+linked to it. The admin's own items that are in the space are deleted with it.
 
 ## Memberships (`/api/usuario-locales`)
 
@@ -62,7 +74,21 @@ Users are created only through `/api/auth/register`.
 | Delete | Space admin, or the user themselves |
 
 Besides the space admin adding someone, the way into a space is to accept the admin's invitation.
-Someone removed from a space loses the rights that came from its bands.
+
+### Leaving a space
+
+Leaving and being removed work the same way, through either endpoint. The admin cannot leave
+or be removed (`409`) until they transfer the role.
+
+- The person leaves the space's bands.
+- Their personal bookings there that have not started are cancelled (`CANCELADA`).
+- Band bookings stay, but they can no longer edit or delete them.
+- They are no longer asked to approve bookings there. A booking that was only waiting for them
+  can become `APROBADA`.
+- Pending invitations to that space are deleted.
+- Loans stay as they were.
+- Their own items stay registered in the space and remain theirs: only they can manage them,
+  including moving them to another of their spaces or deleting them.
 
 ## Bands (`/api/bandas`)
 
@@ -70,7 +96,7 @@ Someone removed from a space loses the rights that came from its bands.
 |---|---|
 | List, view, list by space, search | Any logged-in user |
 | Create | Space members, in their space. The creator is the only member |
-| Edit, delete | Band members, or the admin of the band's space |
+| Edit, delete | Band members, or the admin of the band's space. A band with items, bookings or loans cannot be deleted (`409`) |
 | Move to another space | As for editing, and the caller must be the admin of the target space. Every band member must already belong to it (`409`) |
 | Add a member | Band members, or the space admin. The person added must already belong to the space (`409`) |
 | Remove a member | Band members, the space admin, or the person themselves |
@@ -115,8 +141,9 @@ destination space of a new loan can be any existing ones.
 | List by space | Space members |
 | List by user, shared, calendar, pending approvals | That user |
 | Create | In your own name, for a space you belong to and a band you are in |
-| Edit, delete | The creator. A new space or band must be one the caller belongs to |
-| Answer an approval | The user who was asked |
+| Edit | The creator, while they belong to the booking's space. A new space or band must be one the caller belongs to |
+| Delete (cancel) | The creator, while they belong to the booking's space, or the space admin |
+| Answer an approval | The user who was asked, while they belong to the space. Not for cancelled bookings (`400`) |
 
 The creator and status cannot be set by the client. An edit that would need a new full-day
 rehearsal approval (becoming one, changing space, or extending its hours) returns `409`.
@@ -145,13 +172,12 @@ admin, as with invitations sent before this rule.
 
 ## Known gaps
 
-1. **Leaving a space does not clean up.** The person stays listed in its bands. They have no
-   rights through them, but still get band notifications. Their bookings there are not
-   cancelled, and they can still change them.
-2. **The admin role cannot be transferred**, and removing the admin's membership entry does
-   not take away their access.
-3. **The space admin cannot cancel other people's bookings.**
-4. **Deleting a space can delete other people's items** that are in it. Deleting a user
-   account can delete the spaces they administer.
+1. **Most accounts cannot be deleted.** Anyone with a band, booking, loan or notification gets
+   `409`, and there is no way yet to remove all of those records.
+2. **Spaces and bands with history are hard to delete.** Past bookings and loans block the
+   deletion, and only a loan's managers can delete it.
+3. **The space admin controls band membership**, so they could add themselves to a band and
+   then manage its items.
+4. **Cancelling a booking only notifies people when it belongs to a band.**
 5. **User, space and band lists are open** to every logged-in user, and their responses
    include email addresses.

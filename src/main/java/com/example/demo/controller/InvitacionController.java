@@ -1,5 +1,6 @@
 package com.example.demo.controller;
 
+import com.example.demo.exception.ConflictException;
 import org.springframework.web.server.ResponseStatusException;
 import com.example.demo.model.Local;
 import com.example.demo.model.Invitacion;
@@ -96,13 +97,12 @@ public class InvitacionController {
                     }
                     // Si se pudiera volver a aceptar, se recuperaría un acceso ya retirado
                     if (invitacion.getEstado() != InvitacionEstado.PENDIENTE) {
-                        throw new ResponseStatusException(HttpStatus.CONFLICT,
-                                "La invitación ya tiene respuesta");
+                        throw new ConflictException("La invitación ya tiene respuesta");
                     }
                     // Puede haber invitaciones anteriores enviadas por quien no es admin
                     if (respuesta == InvitacionEstado.ACEPTADA && !permisos.esAdminDeLocal(
                             invitacion.getDe().getId(), invitacion.getLocal().getId())) {
-                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        throw new ConflictException(
                                 "La invitación ya no es válida: pide una nueva al admin del local");
                     }
                     return ResponseEntity.ok(invitacionService.responder(invitacion, respuesta));

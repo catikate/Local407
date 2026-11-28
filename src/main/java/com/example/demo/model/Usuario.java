@@ -29,7 +29,8 @@ public class Usuario {
     @Column(nullable = false)
     private String contrasenia;
 
-    @OneToMany(mappedBy = "admin", cascade = CascadeType.ALL)
+    // Sin cascade: borrar una cuenta nunca puede borrar un local
+    @OneToMany(mappedBy = "admin")
     private Set<Local> localesAdministrados = new HashSet<>();
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL)

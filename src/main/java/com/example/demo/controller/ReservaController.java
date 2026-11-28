@@ -1,5 +1,6 @@
 package com.example.demo.controller;
 
+import com.example.demo.model.Usuario;
 import com.example.demo.dto.CalendarEventDTO;
 import com.example.demo.model.Reserva;
 import com.example.demo.model.ReservaAprobacion;
@@ -107,7 +108,7 @@ public class ReservaController {
             return ResponseEntity.notFound().build();
         }
         Reserva existing = existingOpt.get();
-        permisos.exigirCreadorDeReserva(yo.id(), existing);
+        permisos.exigirModificarReserva(yo.id(), existing);
 
         // Creador y estado no se pueden cambiar desde el cliente
         Reserva reserva = new Reserva();
@@ -153,8 +154,14 @@ public class ReservaController {
         if (reserva.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        permisos.exigirCreadorDeReserva(yo.id(), reserva.get());
-        reservaService.deleteById(id);
+        permisos.exigirCancelarReserva(yo.id(), reserva.get());
+        Usuario creador = reserva.get().getUsuario();
+        if (creador != null && !yo.id().equals(creador.getId())) {
+            // La cancela el admin del local: el aviso sale a su nombre
+            reservaService.deleteById(id, permisos.usuario(yo.id()));
+        } else {
+            reservaService.deleteById(id);
+        }
         return ResponseEntity.noContent().build();
     }
 

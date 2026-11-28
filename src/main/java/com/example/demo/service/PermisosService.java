@@ -1,5 +1,6 @@
 package com.example.demo.service;
 
+import com.example.demo.exception.ConflictException;
 import com.example.demo.exception.UnauthorizedException;
 import com.example.demo.model.*;
 import com.example.demo.repository.*;
@@ -141,8 +142,7 @@ public class PermisosService {
     /** 409 si el usuario existe pero no pertenece al local. Si no existe, responde quien llama. */
     public void exigirQueEsteEnLocal(Long usuarioId, Long localId) {
         if (usuarioRepository.existsById(usuarioId) && !pertenencia(usuarioId).locales().contains(localId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Solo pueden estar en la banda los miembros del local");
+            throw new ConflictException("El usuario tiene que ser miembro del local");
         }
     }
 
@@ -192,14 +192,30 @@ public class PermisosService {
         exigir(pertenencia(yo).ve(reserva));
     }
 
-    public void exigirCreadorDeReserva(Long yo, Reserva reserva) {
-        exigir(reserva.getUsuario() != null && yo.equals(reserva.getUsuario().getId()));
+    /** Su creador, mientras siga perteneciendo al local de la reserva. */
+    public void exigirModificarReserva(Long yo, Reserva reserva) {
+        exigir(esCreadorConAcceso(pertenencia(yo), reserva));
     }
 
-    /** Solo la persona a la que se pide la aprobación. Si no existe, responde el servicio. */
+    /** Cancelarla: además de su creador, el admin del local. */
+    public void exigirCancelarReserva(Long yo, Reserva reserva) {
+        Pertenencia p = pertenencia(yo);
+        exigir(esCreadorConAcceso(p, reserva)
+                || (reserva.getLocal() != null && p.localesAdministrados().contains(reserva.getLocal().getId())));
+    }
+
+    private boolean esCreadorConAcceso(Pertenencia p, Reserva reserva) {
+        return reserva.getUsuario() != null && p.usuarioId().equals(reserva.getUsuario().getId())
+                && (reserva.getLocal() == null || p.locales().contains(reserva.getLocal().getId()));
+    }
+
+    /** La persona a la que se pide, mientras pertenezca al local. Si no existe, responde el servicio. */
     public void exigirResponderAprobacion(Long yo, Long aprobacionId) {
-        aprobacionRepository.findById(aprobacionId)
-                .ifPresent(a -> exigir(yo.equals(a.getUsuario().getId())));
+        aprobacionRepository.findById(aprobacionId).ifPresent(a -> {
+            Local local = a.getReserva().getLocal();
+            exigir(yo.equals(a.getUsuario().getId())
+                    && (local == null || pertenencia(yo).locales().contains(local.getId())));
+        });
     }
 
     // --- Invitaciones ---

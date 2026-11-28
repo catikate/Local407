@@ -203,6 +203,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
                 "POST /api/bandas",
                 "GET /api/locales/admin/{adminId}", "PUT /api/locales/{id}", "DELETE /api/locales/{id}",
                 "POST /api/locales/{localId}/usuarios/{usuarioId}",
+                "PUT /api/locales/{localId}/admin/{usuarioId}",
                 "DELETE /api/locales/{localId}/usuarios/{usuarioId}",
                 "GET /api/invitaciones/{id}", "GET /api/invitaciones/enviadas/{deId}",
                 "GET /api/invitaciones/recibidas/{aId}", "GET /api/invitaciones/local/{localId}",
@@ -426,7 +427,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
     // --- Reservas ---
 
     @Test
-    void bookingsAreVisibleToTheSpaceAndChangedOnlyByTheirCreator() {
+    void bookingsAreVisibleToTheSpaceEditedByTheirCreatorAndCancelledAlsoByTheAdmin() {
         String path = "/api/reservas/" + booking.getId();
         allowed(path, owner, member, admin, bandmate);
         forbidden("GET", path, null, borrower, outsider);
@@ -434,7 +435,8 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
 
         Map<String, Object> change = bookingBody(day.plusHours(10), day.plusHours(13), false);
         forbidden("PUT", path, change, member, admin, bandmate);
-        forbidden("DELETE", path, null, member, admin, bandmate);
+        // El admin puede cancelarla (SpaceAdminSecurityTest), pero no editarla
+        forbidden("DELETE", path, null, member, bandmate);
 
         assertThat(status("PUT", path, change, owner)).isEqualTo(200);
         Reserva after = reservaRepository.findById(booking.getId()).orElseThrow();

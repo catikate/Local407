@@ -298,6 +298,10 @@ public class ReservaService {
         }
 
         ReservaAprobacion aprobacion = aprobacionOpt.get();
+        // Responder no puede reactivar una reserva cancelada
+        if (aprobacion.getReserva().getEstado() == ReservaEstado.CANCELADA) {
+            throw new IllegalArgumentException("La reserva está cancelada");
+        }
         aprobacion.setAprobada(aprobada);
         aprobacion.setFechaRespuesta(LocalDateTime.now());
         aprobacionRepository.save(aprobacion);
@@ -319,12 +323,14 @@ public class ReservaService {
             reserva.setEstado(ReservaEstado.RECHAZADA);
             reservaRepository.save(reserva);
 
-            // Notificar reserva rechazada
-            try {
-                String razon = "Uno o más usuarios rechazaron la reserva";
-                notificationService.notificarReservaRechazada(reserva, razon);
-            } catch (Exception e) {
-                System.err.println("Error enviando notificaciones: " + e.getMessage());
+            // Notificar reserva rechazada (las notificaciones son para la banda)
+            if (reserva.getBanda() != null) {
+                try {
+                    String razon = "Uno o más usuarios rechazaron la reserva";
+                    notificationService.notificarReservaRechazada(reserva, razon);
+                } catch (Exception e) {
+                    System.err.println("Error enviando notificaciones: " + e.getMessage());
+                }
             }
 
             return;
@@ -336,19 +342,21 @@ public class ReservaService {
             reservaRepository.save(reserva);
 
             // Notificar reserva aprobada
-            try {
-                // Cargar banda completa con miembros
-                if (reserva.getBanda() != null) {
-                    Banda bandaCompleta = bandaRepository.findById(reserva.getBanda().getId()).orElse(null);
-                    if (bandaCompleta != null) {
-                        bandaCompleta.getMiembros().size();
-                        reserva.setBanda(bandaCompleta);
+            if (reserva.getBanda() != null) {
+                try {
+                    // Cargar banda completa con miembros
+                    if (reserva.getBanda() != null) {
+                        Banda bandaCompleta = bandaRepository.findById(reserva.getBanda().getId()).orElse(null);
+                        if (bandaCompleta != null) {
+                            bandaCompleta.getMiembros().size();
+                            reserva.setBanda(bandaCompleta);
+                        }
                     }
+                    notificationService.notificarReservaAprobada(reserva);
+                } catch (Exception e) {
+                    System.err.println("Error enviando notificaciones: " + e.getMessage());
+                    e.printStackTrace();
                 }
-                notificationService.notificarReservaAprobada(reserva);
-            } catch (Exception e) {
-                System.err.println("Error enviando notificaciones: " + e.getMessage());
-                e.printStackTrace();
             }
         }
     }
@@ -363,31 +371,77 @@ public class ReservaService {
             .toList();
     }
 
+    @Transactional
     public void deleteById(Long id) {
+        deleteById(id, null);
+    }
+
+    /** canceladaPor es quien la borra si no es su creador (el admin del local). */
+    @Transactional
+    public void deleteById(Long id, Usuario canceladaPor) {
         // Obtener reserva antes de eliminarla para notificar
         Optional<Reserva> reservaOpt = reservaRepository.findById(id);
 
         if (reservaOpt.isPresent()) {
             Reserva reserva = reservaOpt.get();
 
-            // Notificar cancelación
-            try {
-                // Cargar banda completa con miembros
-                if (reserva.getBanda() != null) {
+            // Notificar cancelación. Solo hay a quién avisar si es de una banda
+            if (reserva.getBanda() != null) {
+                try {
+                    // Cargar banda completa con miembros
                     Banda bandaCompleta = bandaRepository.findById(reserva.getBanda().getId()).orElse(null);
                     if (bandaCompleta != null) {
                         bandaCompleta.getMiembros().size();
                         reserva.setBanda(bandaCompleta);
                     }
+                    notificationService.notificarReservaCancelada(reserva,
+                            canceladaPor != null ? canceladaPor : reserva.getUsuario());
+                } catch (Exception e) {
+                    System.err.println("Error enviando notificaciones: " + e.getMessage());
+                    e.printStackTrace();
                 }
-                notificationService.notificarReservaCancelada(reserva, reserva.getUsuario());
-            } catch (Exception e) {
-                System.err.println("Error enviando notificaciones: " + e.getMessage());
-                e.printStackTrace();
             }
         }
 
+        // Las aprobaciones apuntan a la reserva: hay que borrarlas antes
+        aprobacionRepository.deleteAll(aprobacionRepository.findByReservaId(id));
         reservaRepository.deleteById(id);
+    }
+
+    /** Parte de la salida de un local que afecta a las reservas (ver MembresiaService). */
+    @Transactional
+    public void alSalirDelLocal(Long usuarioId, Long localId) {
+        // Sus reservas personales futuras se cancelan; las de banda se mantienen
+        LocalDateTime ahora = LocalDateTime.now();
+        reservaRepository.findByUsuarioId(usuarioId).stream()
+                .filter(r -> esDelLocal(r, localId) && r.getBanda() == null && r.getFechaInicio().isAfter(ahora)
+                        && r.getEstado() != ReservaEstado.CANCELADA && r.getEstado() != ReservaEstado.RECHAZADA)
+                .forEach(r -> {
+                    r.setEstado(ReservaEstado.CANCELADA);
+                    reservaRepository.save(r);
+                    aprobacionRepository.deleteAll(aprobacionRepository.findByReservaIdAndAprobadaIsNull(r.getId()));
+                });
+
+        // Ya no tiene que aprobar nada en este local: las reservas que le esperaban se recalculan
+        List<ReservaAprobacion> pendientes = findAprobacionesPendientesByUsuarioId(usuarioId).stream()
+                .filter(a -> esDelLocal(a.getReserva(), localId))
+                .toList();
+        aprobacionRepository.deleteAll(pendientes);
+        pendientes.stream()
+                .map(ReservaAprobacion::getReserva)
+                .filter(r -> r.getEstado() == ReservaEstado.PENDIENTE_APROBACIONES)
+                .forEach(r -> {
+                    if (aprobacionRepository.findByReservaId(r.getId()).isEmpty()) {
+                        r.setEstado(ReservaEstado.APROBADA);
+                        reservaRepository.save(r);
+                    } else {
+                        actualizarEstadoReserva(r.getId());
+                    }
+                });
+    }
+
+    private static boolean esDelLocal(Reserva reserva, Long localId) {
+        return reserva.getLocal() != null && reserva.getLocal().getId().equals(localId);
     }
 
     public List<Reserva> findByUsuarioAndMonth(Long usuarioId, LocalDateTime startDate, LocalDateTime endDate) {

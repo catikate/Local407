@@ -1,5 +1,7 @@
 package com.example.demo.controller;
 
+import com.example.demo.model.Usuario;
+import com.example.demo.service.MembresiaService;
 import com.example.demo.model.Local;
 import com.example.demo.service.LocalService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +23,9 @@ public class LocalController {
 
     @Autowired
     private PermisosService permisos;
+
+    @Autowired
+    private MembresiaService membresias;
 
     // La lista y el detalle quedan abiertos a cualquier usuario autenticado: los usan los formularios
 
@@ -60,7 +65,7 @@ public class LocalController {
         return localService.findById(id)
                 .map(local -> {
                     permisos.exigirAdminDeLocal(yo.id(), id);
-                    // El admin no se puede cambiar
+                    // El admin solo cambia con el traspaso
                     local.setNombre(request.getNombre());
                     local.setColor(request.getColor());
                     return ResponseEntity.ok(localService.save(local));
@@ -74,8 +79,25 @@ public class LocalController {
             return ResponseEntity.notFound().build();
         }
         permisos.exigirAdminDeLocal(yo.id(), id);
-        localService.deleteById(id);
+        localService.eliminar(id, yo.id());
         return ResponseEntity.noContent().build();
+    }
+
+    /** El admin traspasa su función a otro miembro y sigue siendo miembro. */
+    @PutMapping("/{localId}/admin/{usuarioId}")
+    public ResponseEntity<Local> traspasarAdmin(@PathVariable Long localId, @PathVariable Long usuarioId,
+                                                @AuthenticationPrincipal AuthenticatedUser yo) {
+        Local local = localService.findById(localId).orElse(null);
+        if (local == null) {
+            return ResponseEntity.notFound().build();
+        }
+        permisos.exigirAdminDeLocal(yo.id(), localId);
+        Usuario nuevo = permisos.usuario(usuarioId);
+        if (nuevo == null) {
+            return ResponseEntity.notFound().build();
+        }
+        permisos.exigirQueEsteEnLocal(usuarioId, localId);
+        return ResponseEntity.ok(localService.traspasarAdmin(local, nuevo));
     }
 
     @PostMapping("/{localId}/usuarios/{usuarioId}")
@@ -93,10 +115,11 @@ public class LocalController {
     public ResponseEntity<Local> removeUsuario(@PathVariable Long localId, @PathVariable Long usuarioId,
                                                @AuthenticationPrincipal AuthenticatedUser yo) {
         permisos.exigirSalirOAdminDeLocal(yo.id(), usuarioId, localId);
-        Local local = localService.removeUsuario(localId, usuarioId);
-        if (local != null) {
-            return ResponseEntity.ok(local);
+        Local local = localService.findById(localId).orElse(null);
+        if (local == null) {
+            return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.notFound().build();
+        membresias.salir(usuarioId, local);
+        return ResponseEntity.of(localService.findById(localId));
     }
 }
