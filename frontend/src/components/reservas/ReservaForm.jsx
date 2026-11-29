@@ -25,6 +25,10 @@ import localService from '../../services/localService';
 import bandaService from '../../services/bandaService';
 import { esMiembroDeLocal } from '../../utils/membresia';
 
+// Un selector sin valor llega como ''. Para entonces number() ya lo ha convertido en NaN,
+// así que hay que mirar el valor original
+const vacioANull = (value, originalValue) => (originalValue === '' ? null : value);
+
 // Schema de validación
 const reservaSchema = yup.object({
   tipoEvento: yup
@@ -36,14 +40,14 @@ const reservaSchema = yup.object({
     .when('tipoEvento', {
       is: 'ENSAYO',
       then: (schema) => schema.required('El local es obligatorio para ensayos').typeError('Debes seleccionar un local'),
-      otherwise: (schema) => schema.nullable().transform((value) => value === '' ? null : value),
+      otherwise: (schema) => schema.nullable().transform(vacioANull),
     }),
   bandaId: yup
     .number()
     .when('tipoEvento', {
       is: 'SHOW',
       then: (schema) => schema.required('La banda es obligatoria para shows').typeError('Debes seleccionar una banda'),
-      otherwise: (schema) => schema.nullable().transform((value) => value === '' ? null : value),
+      otherwise: (schema) => schema.nullable().transform(vacioANull),
     }),
   fechaInicio: yup
     .string()

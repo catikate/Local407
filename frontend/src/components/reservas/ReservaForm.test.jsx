@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ReservaForm from './ReservaForm';
 import { AuthContext } from '../../context/AuthContext';
@@ -141,6 +141,38 @@ describe('ReservaForm', () => {
 
     const opciones = (await screen.findAllByRole('option')).map((o) => o.textContent);
     expect(opciones).toEqual(['Local 1', 'Local 2']);
+  });
+
+  // Los campos opcionales vacíos no pueden bloquear el envío
+  it.each([
+    ['un ensayo sin banda', null, { localId: 'Local 1' }, { local: { id: 1 } }],
+    ['un show personal sin local ni banda', 'Show Personal', {}, {}],
+  ])('permite enviar %s', async (_, tipo, seleccion, esperado) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    if (tipo) {
+      await user.click(getSelect('Tipo de Evento'));
+      await user.click(await screen.findByRole('option', { name: tipo }));
+    }
+    if (seleccion.localId) {
+      await waitFor(() => expect(getSelect('Local')).not.toHaveAttribute('aria-disabled', 'true'));
+      await user.click(getSelect('Local'));
+      await user.click(await screen.findByRole('option', { name: seleccion.localId }));
+    }
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de inicio/), { target: { value: '2030-07-02T10:00' } });
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de fin/), { target: { value: '2030-07-02T12:30' } });
+    await user.click(screen.getByRole('button', { name: 'Crear Reserva' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const enviado = onSubmit.mock.calls[0][0];
+    expect(enviado.local).toEqual(esperado.local);
+    expect(enviado).not.toHaveProperty('banda');
   });
 
   it('shows banda as required for SHOW', async () => {
