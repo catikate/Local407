@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -43,27 +42,6 @@ public class ReservaService {
 
     public List<Reserva> findByUsuarioId(Long usuarioId) {
         return reservaRepository.findByUsuarioId(usuarioId);
-    }
-
-    // Obtener TODAS las reservas de los locales del usuario
-    // Esto permite que todos los usuarios del local vean todas las reservas
-    // para evitar solapamientos y organizar el espacio compartido
-    public List<Reserva> findByUsuarioYBandas(Long usuarioId) {
-        java.util.Set<Long> localIds = new java.util.HashSet<>();
-
-        // Solo cuenta la pertenencia directa (tabla usuario_local)
-        List<UsuarioLocal> usuarioLocales = usuarioLocalRepository.findByUsuarioId(usuarioId);
-        for (UsuarioLocal ul : usuarioLocales) {
-            localIds.add(ul.getLocal().getId());
-        }
-
-        // Obtener TODAS las reservas de esos locales
-        List<Reserva> todasReservas = new ArrayList<>();
-        for (Long localId : localIds) {
-            todasReservas.addAll(reservaRepository.findByLocalId(localId));
-        }
-
-        return todasReservas;
     }
 
     public List<Reserva> findByLocalId(Long localId) {

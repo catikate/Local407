@@ -139,7 +139,7 @@ destination space of a new loan can be any existing ones.
 | List all, by status | Filtered to the caller's own, their spaces' and their bands' bookings |
 | View, view approvals | Same rule as the list |
 | List by space | Space members |
-| List by user, shared, calendar, pending approvals | That user |
+| List by user, shared, calendar, pending approvals | That user. Shared returns the same bookings as List all, including ones with no space |
 | Create | In your own name, for a space you belong to and a band you are in |
 | Edit | The creator, while they belong to the booking's space. A new space or band must be one the caller belongs to |
 | Delete (cancel) | The creator, while they belong to the booking's space, or the space admin |

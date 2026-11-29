@@ -54,11 +54,15 @@ public class ReservaController {
         return reservaService.findByUsuarioId(usuarioId);
     }
 
+    /**
+     * La lista de las pantallas: las reservas de sus locales, para evitar solapamientos, y
+     * las propias y de sus bandas, que pueden no tener local. Mismo criterio que la general.
+     */
     @GetMapping("/usuario/{usuarioId}/compartidas")
     public List<Reserva> getReservasCompartidasByUsuario(@PathVariable Long usuarioId,
                                                          @AuthenticationPrincipal AuthenticatedUser yo) {
         permisos.exigirSoyYo(yo.id(), usuarioId);
-        return reservaService.findByUsuarioYBandas(usuarioId);
+        return permisos.reservasVisibles(yo.id(), reservaService.findAll());
     }
 
     @GetMapping("/local/{localId}")
