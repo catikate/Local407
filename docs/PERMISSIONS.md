@@ -180,4 +180,7 @@ admin, as with invitations sent before this rule.
    then manage its items.
 4. **Cancelling a booking only notifies people when it belongs to a band.**
 5. **User, space and band lists are open** to every logged-in user, and their responses
-   include email addresses.
+   include email addresses. Space responses list each space's members and band responses each
+   band's members, so the limits on `/api/usuario-locales` do not hide who is in a space.
+6. **Changing the password or email, or deleting the account, does not ask for the current
+   password.** A token also stays valid after a password change, until it expires (10 hours).
