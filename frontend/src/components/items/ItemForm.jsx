@@ -24,6 +24,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import localService from '../../services/localService';
 import bandaService from '../../services/bandaService';
+import { localesDelMiembro } from '../../utils/membresia';
 
 // Schema de validación
 const itemSchema = yup.object({
@@ -140,11 +141,9 @@ const ItemForm = ({ open, onClose, onSubmit, item, loading }) => {
       // Si es banda, solo mostrar locales de las bandas del usuario
       const localesIds = [...new Set(bandas.map(b => b.local?.id).filter(Boolean))];
       return locales.filter(local => localesIds.includes(local.id));
-    } else {
-      // Si es usuario, mostrar locales de las bandas del usuario
-      const localesIds = [...new Set(bandas.map(b => b.local?.id).filter(Boolean))];
-      return locales.filter(local => localesIds.includes(local.id));
     }
+    // El equipo propio puede estar en cualquier local del que se es miembro
+    return localesDelMiembro(locales, user.id);
   };
 
   // Resetear formulario cuando cambia el item
@@ -208,7 +207,7 @@ const ItemForm = ({ open, onClose, onSubmit, item, loading }) => {
                     <FormControl component="fieldset">
                       <FormLabel component="legend">Propietario *</FormLabel>
                       <RadioGroup {...field} row>
-                        <FormControlLabel value="usuario" control={<Radio />} label="Yo (usuario)" />
+                        <FormControlLabel value="usuario" control={<Radio />} label="Yo" />
                         <FormControlLabel value="banda" control={<Radio />} label="Mi banda" />
                       </RadioGroup>
                     </FormControl>

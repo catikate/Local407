@@ -29,6 +29,10 @@ const localService = {
     return api.post(`/locales/${localId}/usuarios/${usuarioId}`);
   },
 
+  traspasarAdmin: (localId, usuarioId) => {
+    return api.put(`/locales/${localId}/admin/${usuarioId}`);
+  },
+
   removeUsuario: (localId, usuarioId) => {
     return api.delete(`/locales/${localId}/usuarios/${usuarioId}`);
   },

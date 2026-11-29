@@ -5,6 +5,8 @@ import reservaService from '../services/reservaService';
 import bandaService from '../services/bandaService';
 import localService from '../services/localService';
 import { Button, Input } from '../components/ui';
+import { mensajeDeError } from '../utils/errores';
+import { localesDelMiembro } from '../utils/membresia';
 
 const NuevaReserva = () => {
   const { user } = useAuth();
@@ -40,19 +42,19 @@ const NuevaReserva = () => {
         banda.miembros && banda.miembros.some(m => m.id === user.id)
       );
 
-      // Cargar todos los locales
+      // Solo se puede reservar en un local del que se es miembro
       const localesResponse = await localService.getAll();
-      const todosLocales = localesResponse.data || [];
+      const misLocales = localesDelMiembro(localesResponse.data, user.id);
 
       setBandas(misBandas);
-      setLocales(todosLocales);
+      setLocales(misLocales);
 
       // Pre-seleccionar la primera banda y local si existen
       if (misBandas.length > 0) {
         setFormData(prev => ({ ...prev, bandaId: misBandas[0].id }));
       }
-      if (todosLocales.length > 0) {
-        setFormData(prev => ({ ...prev, localId: todosLocales[0].id }));
+      if (misLocales.length > 0) {
+        setFormData(prev => ({ ...prev, localId: misLocales[0].id }));
       }
     } catch (error) {
       console.error('Error loading form data:', error);
@@ -120,27 +122,19 @@ const NuevaReserva = () => {
     try {
       setLoading(true);
 
-      let fechaInicio, fechaFin;
+      // El backend guarda la hora local tal cual, sin zona horaria: convertirla a UTC
+      // (toISOString) la desplazaría
+      const horaInicio = formData.esReservaDiaCompleto ? '00:00:00' : `${formData.horaInicio}:00`;
+      const horaFin = formData.esReservaDiaCompleto ? '23:59:59' : `${formData.horaFin}:00`;
 
-      // Si es reserva de día completo, usar horario completo (00:00 a 23:59)
-      if (formData.esReservaDiaCompleto) {
-        fechaInicio = new Date(`${formData.fecha}T00:00:00`);
-        fechaFin = new Date(`${formData.fecha}T23:59:59`);
-      } else {
-        // Construir las fechas completas con las horas especificadas
-        fechaInicio = new Date(`${formData.fecha}T${formData.horaInicio}`);
-        fechaFin = new Date(`${formData.fecha}T${formData.horaFin}`);
-      }
-
+      // El creador y el estado los decide el backend
       const reservaData = {
-        usuarioId: user.id,
-        bandaId: parseInt(formData.bandaId),
-        localId: parseInt(formData.localId),
-        fechaInicio: fechaInicio.toISOString(),
-        fechaFin: fechaFin.toISOString(),
+        banda: { id: Number(formData.bandaId) },
+        local: { id: Number(formData.localId) },
+        fechaInicio: `${formData.fecha}T${horaInicio}`,
+        fechaFin: `${formData.fecha}T${horaFin}`,
         tipoEvento: formData.tipo,
         esReservaDiaCompleto: formData.esReservaDiaCompleto,
-        estado: 'PENDIENTE',
         notas: formData.notas || null
       };
 
@@ -150,7 +144,7 @@ const NuevaReserva = () => {
       navigate('/calendario');
     } catch (error) {
       console.error('Error creating reserva:', error);
-      setErrors({ submit: 'Error al crear la reserva. Inténtalo de nuevo.' });
+      setErrors({ submit: mensajeDeError(error, 'Error al crear la reserva. Inténtalo de nuevo.') });
     } finally {
       setLoading(false);
     }
@@ -195,7 +189,7 @@ const NuevaReserva = () => {
           />
           {bandas.length === 0 && (
             <p className="text-sm text-warning mt-1">
-              No tienes bandas. <button type="button" onClick={() => navigate('/mis-bandas')} className="text-accent hover:underline">Crea una banda</button> primero.
+              No tienes bandas. <button type="button" onClick={() => navigate('/bandas')} className="text-accent hover:underline">Crea una banda</button> primero.
             </p>
           )}
         </div>

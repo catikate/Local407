@@ -1,324 +1,373 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Music } from 'lucide-react';
 import bandaService from '../services/bandaService';
 import localService from '../services/localService';
-import usuarioService from '../services/usuarioService';
+import { useAuth } from '../hooks/useAuth';
+import { Button, Card, Badge, Input, Modal, Alerta } from '../components/ui';
+import { mensajeDeError } from '../utils/errores';
+import {
+  esAdminDeLocal,
+  esMiembroDeBanda,
+  esMiembroDeLocal,
+  localesDelMiembro,
+  miembrosDeLocal,
+  nombreCompleto,
+} from '../utils/membresia';
 
-function Bandas() {
+/** Miembros de una banda. Solo puede entrar quien ya es miembro de su local. */
+const MiembrosBanda = ({ banda, local, gestiona, userId, onClose, onCambio }) => {
+  const [nuevoId, setNuevoId] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState('');
+
+  const ejecutar = async (accion, mensajeFallo) => {
+    try {
+      setOcupado(true);
+      setError('');
+      await accion();
+      await onCambio();
+    } catch (err) {
+      console.error(mensajeFallo, err);
+      setError(mensajeDeError(err, mensajeFallo));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const agregar = () =>
+    ejecutar(async () => {
+      await bandaService.addMiembro(banda.id, Number(nuevoId));
+      setNuevoId('');
+    }, 'Error al añadir al miembro');
+
+  const quitar = (miembro) => {
+    if (!window.confirm(`¿Quitar a ${nombreCompleto(miembro)} de la banda?`)) return;
+    ejecutar(() => bandaService.removeMiembro(banda.id, miembro.id), 'Error al quitar al miembro');
+  };
+
+  const candidatos = miembrosDeLocal(local).filter((m) => !esMiembroDeBanda(banda, m.id));
+
+  return (
+    <Modal titulo={`Miembros de ${banda.nombre}`} onClose={onClose}>
+      <Alerta>{error}</Alerta>
+
+      {banda.miembros?.length > 0 ? (
+        <ul className="divide-y divide-border">
+          {banda.miembros.map((miembro) => (
+            <li key={miembro.id} className="flex items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium text-text-primary">{nombreCompleto(miembro)}</p>
+                <p className="text-sm text-text-muted truncate">{miembro.email}</p>
+              </div>
+              {/* Para salir uno mismo está "Salir de la banda" */}
+              {gestiona && miembro.id !== userId && (
+                <Button size="sm" variant="ghost" onClick={() => quitar(miembro)} disabled={ocupado}>
+                  Quitar
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-text-muted">Esta banda no tiene miembros</p>
+      )}
+
+      {gestiona && (
+        <section className="space-y-3">
+          <h3 className="font-semibold text-text-primary">Añadir un miembro del local</h3>
+          {candidatos.length > 0 ? (
+            <>
+              <Input
+                type="select"
+                aria-label="Miembro del local"
+                placeholder="Selecciona un miembro"
+                value={nuevoId}
+                onChange={(e) => setNuevoId(e.target.value)}
+                options={candidatos.map((m) => ({ value: m.id, label: nombreCompleto(m) }))}
+              />
+              <Button size="sm" onClick={agregar} disabled={!nuevoId || ocupado}>
+                Añadir
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm text-text-muted">
+              Todos los miembros del local están ya en la banda
+            </p>
+          )}
+        </section>
+      )}
+    </Modal>
+  );
+};
+
+const FormularioBanda = ({ banda, locales, userId, onClose, onGuardado }) => {
+  const [nombre, setNombre] = useState(banda?.nombre || '');
+  const [descripcion, setDescripcion] = useState(banda?.descripcion || '');
+  const [localId, setLocalId] = useState(banda?.local?.id || '');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  // Una banda nueva se crea en un local propio. Para moverla hay que ser admin del
+  // destino, y todos sus miembros tienen que serlo ya del local
+  const opciones = banda
+    ? locales.filter(
+        (local) =>
+          local.id === banda.local?.id ||
+          (esAdminDeLocal(local, userId) &&
+            (banda.miembros || []).every((m) => esMiembroDeLocal(local, m.id)))
+      )
+    : locales;
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    const datos = { nombre, descripcion, local: { id: Number(localId) } };
+    try {
+      setGuardando(true);
+      setError('');
+      if (banda) {
+        // El color se reenvía: el backend sustituye el que haya por el que reciba
+        await bandaService.update(banda.id, { ...datos, color: banda.color });
+      } else {
+        await bandaService.create(datos);
+      }
+      await onGuardado();
+    } catch (err) {
+      console.error('Error saving banda:', err);
+      setError(mensajeDeError(err, 'Error al guardar la banda'));
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Modal titulo={banda ? 'Editar banda' : 'Nueva banda'} onClose={onClose}>
+      <form onSubmit={guardar} className="space-y-4">
+        <Alerta>{error}</Alerta>
+        <Input
+          label="Nombre"
+          aria-label="Nombre"
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          required
+        />
+        <Input
+          label="Descripción"
+          aria-label="Descripción"
+          type="textarea"
+          rows={3}
+          value={descripcion}
+          onChange={(e) => setDescripcion(e.target.value)}
+        />
+        <Input
+          label="Local"
+          aria-label="Local"
+          type="select"
+          placeholder="Selecciona un local"
+          value={localId}
+          onChange={(e) => setLocalId(e.target.value)}
+          options={opciones.map((l) => ({ value: l.id, label: l.nombre }))}
+          required
+        />
+        {!banda && (
+          <p className="text-sm text-text-muted">Serás el primer miembro de la banda</p>
+        )}
+        <div className="flex gap-2">
+          <Button variant="secondary" fullWidth onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button type="submit" fullWidth loading={guardando}>
+            {banda ? 'Guardar' : 'Crear'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+
+const Bandas = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [bandas, setBandas] = useState([]);
   const [locales, setLocales] = useState([]);
-  const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [showForm, setShowForm] = useState(false);
-  const [showMembersModal, setShowMembersModal] = useState(false);
-  const [editingBanda, setEditingBanda] = useState(null);
-  const [selectedBanda, setSelectedBanda] = useState(null);
-  const [selectedUsuarioId, setSelectedUsuarioId] = useState('');
-  const [formData, setFormData] = useState({
-    nombre: '',
-    descripcion: '',
-    local: { id: '' }
-  });
+  const [error, setError] = useState('');
+  const [miembrosDeId, setMiembrosDeId] = useState(null);
+  // null: formulario cerrado. { banda: null }: banda nueva
+  const [formulario, setFormulario] = useState(null);
 
   useEffect(() => {
-    fetchBandas();
-    fetchLocales();
-    fetchUsuarios();
-  }, []);
+    if (user) {
+      cargar();
+    }
+  }, [user]);
 
-  const fetchBandas = async () => {
+  const cargar = async () => {
     try {
-      setLoading(true);
-      const response = await bandaService.getAll();
-      setBandas(response.data);
-      setError(null);
+      const [respuestaBandas, respuestaLocales] = await Promise.all([
+        bandaService.getAll(),
+        localService.getAll(),
+      ]);
+      const misLocales = localesDelMiembro(respuestaLocales.data, user.id);
+      const idsDeMisLocales = new Set(misLocales.map((l) => l.id));
+      setLocales(misLocales);
+      setBandas((respuestaBandas.data || []).filter((b) => idsDeMisLocales.has(b.local?.id)));
     } catch (err) {
-      setError('Error al cargar las bandas');
-      console.error(err);
+      console.error('Error loading bandas:', err);
+      setError(mensajeDeError(err, 'Error al cargar las bandas'));
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchLocales = async () => {
+  const localDe = (banda) => locales.find((l) => l.id === banda.local?.id);
+
+  const puedeGestionar = (banda) =>
+    esMiembroDeBanda(banda, user.id) || esAdminDeLocal(localDe(banda), user.id);
+
+  const ejecutar = async (accion, mensajeFallo) => {
     try {
-      const response = await localService.getAll();
-      setLocales(response.data);
+      setError('');
+      await accion();
+      await cargar();
     } catch (err) {
-      console.error('Error al cargar locales:', err);
+      console.error(mensajeFallo, err);
+      setError(mensajeDeError(err, mensajeFallo));
     }
   };
 
-  const fetchUsuarios = async () => {
-    try {
-      const response = await usuarioService.getAll();
-      setUsuarios(response.data);
-    } catch (err) {
-      console.error('Error al cargar usuarios:', err);
-    }
+  const eliminar = (banda) => {
+    if (!window.confirm(`¿Eliminar la banda "${banda.nombre}"?`)) return;
+    ejecutar(() => bandaService.delete(banda.id), 'Error al eliminar la banda');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (editingBanda) {
-        await bandaService.update(editingBanda.id, formData);
-      } else {
-        await bandaService.create(formData);
-      }
-      fetchBandas();
-      resetForm();
-    } catch (err) {
-      setError('Error al guardar la banda');
-      console.error(err);
-    }
+  const salir = (banda) => {
+    if (!window.confirm(`¿Salir de la banda "${banda.nombre}"?`)) return;
+    ejecutar(() => bandaService.removeMiembro(banda.id, user.id), 'Error al salir de la banda');
   };
 
-  const handleEdit = (banda) => {
-    setEditingBanda(banda);
-    setFormData({
-      nombre: banda.nombre,
-      descripcion: banda.descripcion || '',
-      local: { id: banda.local.id }
-    });
-    setShowForm(true);
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent"></div>
+      </div>
+    );
+  }
+
+  const misBandas = bandas.filter((b) => esMiembroDeBanda(b, user.id));
+  const otrasBandas = bandas.filter((b) => !esMiembroDeBanda(b, user.id));
+  const bandaAbierta = bandas.find((b) => b.id === miembrosDeId);
+
+  const tarjeta = (banda) => {
+    const total = banda.miembros?.length || 0;
+    return (
+      <li key={banda.id} aria-label={banda.nombre}>
+        <Card className="space-y-3 h-full">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-semibold text-text-primary">{banda.nombre}</h3>
+            <Badge>{total} {total === 1 ? 'miembro' : 'miembros'}</Badge>
+          </div>
+          {banda.descripcion && (
+            <p className="text-sm text-text-secondary">{banda.descripcion}</p>
+          )}
+          <p className="text-sm text-text-muted">Local: {banda.local?.nombre}</p>
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
+            <Button size="sm" onClick={() => setMiembrosDeId(banda.id)}>
+              Miembros
+            </Button>
+            {puedeGestionar(banda) && (
+              <>
+                <Button size="sm" variant="secondary" onClick={() => setFormulario({ banda })}>
+                  Editar
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => eliminar(banda)}>
+                  Eliminar
+                </Button>
+              </>
+            )}
+            {esMiembroDeBanda(banda, user.id) && (
+              <Button size="sm" variant="ghost" onClick={() => salir(banda)}>
+                Salir de la banda
+              </Button>
+            )}
+          </div>
+        </Card>
+      </li>
+    );
   };
-
-  const handleDelete = async (id) => {
-    if (window.confirm('¿Estás seguro de eliminar esta banda?')) {
-      try {
-        await bandaService.delete(id);
-        fetchBandas();
-      } catch (err) {
-        setError('Error al eliminar la banda');
-        console.error(err);
-      }
-    }
-  };
-
-  const handleManageMembers = async (banda) => {
-    try {
-      const response = await bandaService.getById(banda.id);
-      setSelectedBanda(response.data);
-      setShowMembersModal(true);
-    } catch (err) {
-      setError('Error al cargar los miembros');
-      console.error(err);
-    }
-  };
-
-  const handleAddMiembro = async () => {
-    if (!selectedUsuarioId) {
-      alert('Por favor selecciona un usuario');
-      return;
-    }
-
-    try {
-      await bandaService.addMiembro(selectedBanda.id, selectedUsuarioId);
-      const response = await bandaService.getById(selectedBanda.id);
-      setSelectedBanda(response.data);
-      setSelectedUsuarioId('');
-      fetchBandas();
-    } catch (err) {
-      setError('Error al agregar miembro');
-      console.error(err);
-    }
-  };
-
-  const handleRemoveMiembro = async (usuarioId) => {
-    if (window.confirm('¿Estás seguro de quitar este miembro de la banda?')) {
-      try {
-        await bandaService.removeMiembro(selectedBanda.id, usuarioId);
-        const response = await bandaService.getById(selectedBanda.id);
-        setSelectedBanda(response.data);
-        fetchBandas();
-      } catch (err) {
-        setError('Error al quitar miembro');
-        console.error(err);
-      }
-    }
-  };
-
-  const resetForm = () => {
-    setFormData({
-      nombre: '',
-      descripcion: '',
-      local: { id: '' }
-    });
-    setEditingBanda(null);
-    setShowForm(false);
-  };
-
-  const closeMembersModal = () => {
-    setShowMembersModal(false);
-    setSelectedBanda(null);
-    setSelectedUsuarioId('');
-  };
-
-  // Filtrar usuarios que NO están en la banda
-  const getAvailableUsuarios = () => {
-    if (!selectedBanda) return usuarios;
-    const miembrosIds = selectedBanda.miembros?.map(m => m.id) || [];
-    return usuarios.filter(u => !miembrosIds.includes(u.id));
-  };
-
-  if (loading) return <div className="loading">Cargando bandas...</div>;
 
   return (
-    <div className="bandas-page">
-      <div className="header">
-        <h1>Gestión de Bandas</h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary">
-          + Nueva Banda
-        </button>
+    <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-text-primary mb-2">Bandas</h1>
+          <p className="text-text-secondary">Las bandas de tus locales</p>
+        </div>
+        <Button
+          icon={Plus}
+          onClick={() => setFormulario({ banda: null })}
+          disabled={locales.length === 0}
+        >
+          Nueva banda
+        </Button>
       </div>
 
-      {error && <div className="error-message">{error}</div>}
+      <Alerta>{error}</Alerta>
 
-      {showForm && (
-        <div className="modal-overlay" onClick={resetForm}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h2>{editingBanda ? 'Editar Banda' : 'Nueva Banda'}</h2>
-            <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label>Nombre *</label>
-                <input
-                  type="text"
-                  value={formData.nombre}
-                  onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Descripción</label>
-                <textarea
-                  value={formData.descripcion}
-                  onChange={(e) => setFormData({ ...formData, descripcion: e.target.value })}
-                  rows="3"
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Local *</label>
-                <select
-                  value={formData.local.id}
-                  onChange={(e) => setFormData({ ...formData, local: { id: e.target.value } })}
-                  required
-                >
-                  <option value="">Seleccionar local</option>
-                  {locales.map((local) => (
-                    <option key={local.id} value={local.id}>
-                      {local.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-actions">
-                <button type="button" onClick={resetForm} className="btn-secondary">
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary">
-                  {editingBanda ? 'Actualizar' : 'Crear'}
-                </button>
-              </div>
-            </form>
-          </div>
+      {locales.length === 0 && (
+        <div className="p-4 bg-card-bg border border-border rounded-lg text-text-secondary">
+          Para tener una banda necesitas ser miembro de un local.{' '}
+          <button type="button" onClick={() => navigate('/locales')} className="text-accent hover:underline">
+            Ir a mis locales
+          </button>
         </div>
       )}
 
-      {showMembersModal && selectedBanda && (
-        <div className="modal-overlay" onClick={closeMembersModal}>
-          <div className="modal-content modal-large" onClick={(e) => e.stopPropagation()}>
-            <h2>Miembros de "{selectedBanda.nombre}"</h2>
-
-            <div className="members-section">
-              <h3>Miembros Actuales</h3>
-              {selectedBanda.miembros && selectedBanda.miembros.length > 0 ? (
-                <div className="members-list">
-                  {selectedBanda.miembros.map((miembro) => (
-                    <div key={miembro.id} className="member-item">
-                      <span>{miembro.nombre} {miembro.apellido}</span>
-                      <span className="member-email">{miembro.email}</span>
-                      <button
-                        onClick={() => handleRemoveMiembro(miembro.id)}
-                        className="btn-delete-small"
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="empty-message">No hay miembros en esta banda</p>
-              )}
-            </div>
-
-            <div className="add-member-section">
-              <h3>Agregar Miembro</h3>
-              <div className="add-member-form">
-                <select
-                  value={selectedUsuarioId}
-                  onChange={(e) => setSelectedUsuarioId(e.target.value)}
-                  className="select-usuario"
-                >
-                  <option value="">Seleccionar usuario...</option>
-                  {getAvailableUsuarios().map((usuario) => (
-                    <option key={usuario.id} value={usuario.id}>
-                      {usuario.nombre} {usuario.apellido} ({usuario.email})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleAddMiembro}
-                  className="btn-primary"
-                  disabled={!selectedUsuarioId}
-                >
-                  Agregar
-                </button>
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button onClick={closeMembersModal} className="btn-secondary">
-                Cerrar
-              </button>
-            </div>
+      <section>
+        <h2 className="text-xl font-semibold text-text-primary mb-3">Mis bandas</h2>
+        {misBandas.length > 0 ? (
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">{misBandas.map(tarjeta)}</ul>
+        ) : (
+          <div className="text-center py-8 px-4 bg-card-bg border border-border rounded-lg">
+            <Music className="w-12 h-12 mx-auto mb-3 text-text-muted" />
+            <p className="text-text-secondary">No estás en ninguna banda</p>
           </div>
-        </div>
+        )}
+      </section>
+
+      {otrasBandas.length > 0 && (
+        <section>
+          <h2 className="text-xl font-semibold text-text-primary mb-3">
+            Otras bandas de tus locales
+          </h2>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">{otrasBandas.map(tarjeta)}</ul>
+        </section>
       )}
 
-      <div className="bandas-grid">
-        {bandas.map((banda) => (
-          <div key={banda.id} className="banda-card">
-            <h3>{banda.nombre}</h3>
-            <p className="banda-descripcion">{banda.descripcion || 'Sin descripción'}</p>
-            <p className="banda-local">
-              <strong>Local:</strong> {banda.local?.nombre || 'N/A'}
-            </p>
-            <div className="card-actions">
-              <button onClick={() => handleManageMembers(banda)} className="btn-info">
-                Miembros
-              </button>
-              <button onClick={() => handleEdit(banda)} className="btn-edit">
-                Editar
-              </button>
-              <button onClick={() => handleDelete(banda.id)} className="btn-delete">
-                Eliminar
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {formulario && (
+        <FormularioBanda
+          banda={formulario.banda}
+          locales={locales}
+          userId={user.id}
+          onClose={() => setFormulario(null)}
+          onGuardado={async () => {
+            setFormulario(null);
+            await cargar();
+          }}
+        />
+      )}
 
-      {bandas.length === 0 && !loading && (
-        <div className="empty-state">
-          <p>No hay bandas registradas</p>
-        </div>
+      {bandaAbierta && (
+        <MiembrosBanda
+          banda={bandaAbierta}
+          local={localDe(bandaAbierta)}
+          gestiona={puedeGestionar(bandaAbierta)}
+          userId={user.id}
+          onClose={() => setMiembrosDeId(null)}
+          onCambio={cargar}
+        />
       )}
     </div>
   );
-}
+};
 
 export default Bandas;

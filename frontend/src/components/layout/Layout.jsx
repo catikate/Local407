@@ -12,6 +12,9 @@ const Layout = ({ children }) => {
     if (path === '/' || path === '/dashboard') return 'Dashboard';
     if (path.startsWith('/calendario')) return 'Calendario';
     if (path.startsWith('/items')) return 'Equipamiento';
+    if (path.startsWith('/locales')) return 'Mis locales';
+    if (path.startsWith('/bandas')) return 'Bandas';
+    if (path.startsWith('/invitaciones')) return 'Invitaciones';
     if (path.startsWith('/profile')) return 'Perfil';
     if (path.startsWith('/nueva-reserva')) return 'Nueva Reserva';
     if (path.startsWith('/notifications')) return 'Notificaciones';

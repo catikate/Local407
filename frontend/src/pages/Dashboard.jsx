@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import reservaService from '../services/reservaService';
 import notificationService from '../services/notificationService';
+import { useInvitacionesPendientes } from '../hooks/useInvitacionesPendientes';
 import { EventCard } from '../components/features';
 import { NotificationItem } from '../components/features';
 import { Button } from '../components/ui';
@@ -11,6 +12,7 @@ import { Plus as PlusIcon } from 'lucide-react';
 const Dashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const invitacionesCount = useInvitacionesPendientes(user?.id);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({
     reservas: [],
@@ -90,6 +92,17 @@ const Dashboard = () => {
         </p>
       </div>
 
+      {invitacionesCount > 0 && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-accent/10 border-l-4 border-accent p-4 rounded-r-lg">
+          <p className="text-sm font-semibold text-text-primary">
+            Tienes {invitacionesCount} {invitacionesCount !== 1 ? 'invitaciones pendientes' : 'invitación pendiente'}
+          </p>
+          <Button size="sm" onClick={() => navigate('/invitaciones')}>
+            Ver invitaciones →
+          </Button>
+        </div>
+      )}
+
       {/* Alert: Aprobaciones Pendientes */}
       {data.aprobacionesPendientes.length > 0 && (
         <div className="mb-6 bg-yellow-50 border-l-4 border-yellow-500 p-4 rounded-r-lg">
@@ -139,7 +152,7 @@ const Dashboard = () => {
                 <EventCard
                   key={reserva.id}
                   booking={reserva}
-                  onClick={() => navigate(`/reservas/${reserva.id}`)}
+                  onClick={() => navigate('/reservas')}
                 />
               ))
             ) : (

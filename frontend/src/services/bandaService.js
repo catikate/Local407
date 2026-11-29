@@ -36,10 +36,6 @@ const bandaService = {
   removeMiembro: (bandaId, usuarioId) => {
     return api.delete(`/bandas/${bandaId}/miembros/${usuarioId}`);
   },
-
-  unirseABanda: (bandaId, usuarioId) => {
-    return api.post(`/bandas/${bandaId}/unirse/${usuarioId}`);
-  },
 };
 
 export default bandaService;

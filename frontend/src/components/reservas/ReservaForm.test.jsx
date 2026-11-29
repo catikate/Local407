@@ -21,8 +21,9 @@ const mockUser = {
 };
 
 const mockLocales = [
-  { id: 1, nombre: 'Local 1' },
-  { id: 2, nombre: 'Local 2' }
+  { id: 1, nombre: 'Local 1', admin: mockUser, usuarioLocales: [] },
+  { id: 2, nombre: 'Local 2', admin: { id: 9 }, usuarioLocales: [{ usuario: mockUser }] },
+  { id: 3, nombre: 'Local Ajeno', admin: { id: 9 }, usuarioLocales: [] }
 ];
 
 const mockBandas = [
@@ -125,6 +126,21 @@ describe('ReservaForm', () => {
       const localField = getSelect('Local');
       expect(localField).toBeInTheDocument();
     });
+  });
+
+  it('solo ofrece los locales de los que se es miembro', async () => {
+    const user = userEvent.setup();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={vi.fn()} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    await waitFor(() => expect(getSelect('Local')).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(getSelect('Local'));
+
+    const opciones = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(opciones).toEqual(['Local 1', 'Local 2']);
   });
 
   it('shows banda as required for SHOW', async () => {
@@ -271,7 +287,7 @@ describe('ReservaForm', () => {
     await user.click(checkbox);
 
     await waitFor(() => {
-      expect(screen.getByText(/requieren la aprobación de todos los usuarios del local/i)).toBeInTheDocument();
+      expect(screen.getByText(/requieren la aprobación de todos los miembros del local/i)).toBeInTheDocument();
     });
   });
 

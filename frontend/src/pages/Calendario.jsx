@@ -196,7 +196,7 @@ const Calendario = () => {
                   <EventCard
                     key={reserva.id}
                     booking={reserva}
-                    onClick={() => navigate(`/reservas/${reserva.id}`)}
+                    onClick={() => navigate('/reservas')}
                   />
                 ))}
               </div>

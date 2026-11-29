@@ -50,7 +50,7 @@ export const AuthProvider = ({ children }) => {
       setIsAuthenticated(true);
       return { success: true, data };
     } catch (error) {
-      const message = error.response?.data?.message || 'Error al registrar usuario';
+      const message = error.response?.data?.message || 'Error al crear la cuenta';
       return { success: false, error: message };
     }
   };

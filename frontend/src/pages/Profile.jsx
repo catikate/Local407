@@ -2,14 +2,16 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import bandaService from '../services/bandaService';
+import { useInvitacionesPendientes } from '../hooks/useInvitacionesPendientes';
 import { Button, Card, Badge } from '../components/ui';
-import { LogOut, Music } from 'lucide-react';
+import { LogOut, Music, Home, Mail } from 'lucide-react';
 
 const Profile = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [bandas, setBandas] = useState([]);
   const [loading, setLoading] = useState(true);
+  const invitacionesCount = useInvitacionesPendientes(user?.id);
 
   useEffect(() => {
     if (user) {
@@ -127,6 +129,24 @@ const Profile = () => {
             </div>
           </Card>
 
+          {/* Locales e invitaciones */}
+          <Card>
+            <h3 className="text-lg font-semibold text-text-primary mb-4">
+              Locales y bandas
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" icon={Home} onClick={() => navigate('/locales')}>
+                Mis locales
+              </Button>
+              <Button variant="secondary" size="sm" icon={Music} onClick={() => navigate('/bandas')}>
+                Bandas
+              </Button>
+              <Button variant="secondary" size="sm" icon={Mail} onClick={() => navigate('/invitaciones')}>
+                {invitacionesCount > 0 ? `Invitaciones (${invitacionesCount})` : 'Invitaciones'}
+              </Button>
+            </div>
+          </Card>
+
           {/* Mis Bandas */}
           <Card>
             <div className="flex items-center justify-between mb-4">
@@ -140,7 +160,7 @@ const Profile = () => {
                   <div
                     key={banda.id}
                     className="flex items-center gap-3 p-3 bg-bg-secondary rounded-lg hover:bg-hover transition-colors cursor-pointer"
-                    onClick={() => navigate('/mis-bandas')}
+                    onClick={() => navigate('/bandas')}
                   >
                     <div className="flex-shrink-0">
                       <div className="w-12 h-12 rounded-full bg-accent/10 flex items-center justify-center">
@@ -175,7 +195,7 @@ const Profile = () => {
                   variant="secondary"
                   size="sm"
                   className="mt-4"
-                  onClick={() => navigate('/mis-bandas')}
+                  onClick={() => navigate('/bandas')}
                 >
                   Ver bandas
                 </Button>
