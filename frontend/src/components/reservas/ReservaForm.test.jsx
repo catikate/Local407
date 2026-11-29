@@ -175,6 +175,49 @@ describe('ReservaForm', () => {
     expect(enviado).not.toHaveProperty('banda');
   });
 
+  // El backend guarda la hora local sin zona: convertirla a UTC la desplazaría
+  it('al guardar sin cambios conserva las horas de la reserva', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={mockReserva} loading={false} />
+      </TestWrapper>
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Actualizar' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      fechaInicio: '2025-01-15T10:00:00',
+      fechaFin: '2025-01-15T12:00:00',
+    });
+  });
+
+  it('envía las horas tal como se escriben', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    // Un show personal no exige local ni banda
+    await user.click(getSelect('Tipo de Evento'));
+    await user.click(await screen.findByRole('option', { name: 'Show Personal' }));
+    // En verano, para que una conversión a UTC se note también en Europa
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de inicio/), { target: { value: '2030-07-02T10:00' } });
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de fin/), { target: { value: '2030-07-02T12:30' } });
+    await user.click(screen.getByRole('button', { name: 'Crear Reserva' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      fechaInicio: '2030-07-02T10:00:00',
+      fechaFin: '2030-07-02T12:30:00',
+    });
+  });
+
   it('shows banda as required for SHOW', async () => {
     const user = userEvent.setup();
     render(

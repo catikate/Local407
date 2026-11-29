@@ -180,8 +180,10 @@ const ReservaForm = ({ open, onClose, onSubmit, reserva, loading }) => {
     // Preparar datos para el backend
     const reservaData = {
       tipoEvento: data.tipoEvento,
-      fechaInicio: new Date(data.fechaInicio).toISOString(),
-      fechaFin: new Date(data.fechaFin).toISOString(),
+      // El valor de datetime-local ya es hora local, que es lo que guarda el backend (sin
+      // zona). Convertirlo a UTC con toISOString lo desplazaría
+      fechaInicio: `${data.fechaInicio}:00`,
+      fechaFin: `${data.fechaFin}:00`,
       esReservaDiaCompleto: data.esReservaDiaCompleto && data.tipoEvento === 'ENSAYO',
       notas: data.notas || null,
       usuario: { id: user.id },
