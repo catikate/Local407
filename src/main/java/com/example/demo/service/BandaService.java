@@ -1,11 +1,11 @@
 package com.example.demo.service;
 
+import com.example.demo.exception.ConflictException;
+import com.example.demo.repository.ItemRepository;
 import com.example.demo.model.Banda;
 import com.example.demo.model.Usuario;
-import com.example.demo.model.UsuarioLocal;
 import com.example.demo.repository.BandaRepository;
 import com.example.demo.repository.UsuarioRepository;
-import com.example.demo.repository.UsuarioLocalRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -19,10 +19,10 @@ public class BandaService {
     private BandaRepository bandaRepository;
 
     @Autowired
-    private UsuarioRepository usuarioRepository;
+    private ItemRepository itemRepository;
 
     @Autowired
-    private UsuarioLocalRepository usuarioLocalRepository;
+    private UsuarioRepository usuarioRepository;
 
     public List<Banda> findAll() {
         return bandaRepository.findAll();
@@ -48,6 +48,15 @@ public class BandaService {
         bandaRepository.deleteById(id);
     }
 
+    /** Una banda con equipo no se borra: se borraría con ella. */
+    public void eliminar(Long bandaId) {
+        if (itemRepository.existsByPropietarioBandaId(bandaId)) {
+            throw new ConflictException("La banda tiene equipo: sus miembros deben borrarlo antes");
+        }
+        ConflictException.siQuedanDatosVinculados(() -> bandaRepository.deleteById(bandaId),
+                "La banda todavía tiene reservas o préstamos vinculados");
+    }
+
     public Banda addMiembro(Long bandaId, Long usuarioId) {
         Optional<Banda> bandaOpt = bandaRepository.findById(bandaId);
         Optional<Usuario> usuarioOpt = usuarioRepository.findById(usuarioId);
@@ -70,29 +79,6 @@ public class BandaService {
             Usuario usuario = usuarioOpt.get();
             banda.getMiembros().remove(usuario);
             return bandaRepository.save(banda);
-        }
-        return null;
-    }
-
-    public Banda unirseABanda(Long bandaId, Long usuarioId) {
-        Optional<Banda> bandaOpt = bandaRepository.findById(bandaId);
-        Optional<Usuario> usuarioOpt = usuarioRepository.findById(usuarioId);
-
-        if (bandaOpt.isPresent() && usuarioOpt.isPresent()) {
-            Banda banda = bandaOpt.get();
-            Usuario usuario = usuarioOpt.get();
-
-            // Agregar usuario a la banda
-            banda.getMiembros().add(usuario);
-            bandaRepository.save(banda);
-
-            // Agregar usuario al local de la banda automáticamente
-            if (banda.getLocal() != null) {
-                UsuarioLocal usuarioLocal = new UsuarioLocal(usuario, banda.getLocal());
-                usuarioLocalRepository.save(usuarioLocal);
-            }
-
-            return banda;
         }
         return null;
     }

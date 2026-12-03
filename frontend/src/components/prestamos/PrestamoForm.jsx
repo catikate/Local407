@@ -260,7 +260,7 @@ const PrestamoForm = ({ open, onClose, initialItemId = null }) => {
                         className="w-4 h-4 text-accent focus:ring-accent"
                       />
                       <User className="w-4 h-4 text-text-secondary" />
-                      <span className="text-text-primary">Usuario</span>
+                      <span className="text-text-primary">Miembro</span>
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
@@ -281,7 +281,7 @@ const PrestamoForm = ({ open, onClose, initialItemId = null }) => {
                 <div>
                   <label className="flex items-center gap-2 text-sm font-medium text-text-primary mb-2">
                     {formData.receptorTipo === 'usuario' ? (
-                      <><User className="w-4 h-4" /> Usuario *</>
+                      <><User className="w-4 h-4" /> Miembro *</>
                     ) : (
                       <><Users className="w-4 h-4" /> Banda *</>
                     )}
@@ -292,11 +292,11 @@ const PrestamoForm = ({ open, onClose, initialItemId = null }) => {
                     className={`w-full px-3 py-2 border rounded-lg bg-card-bg text-text-primary transition-colors focus-ring ${errors.receptorId ? 'border-error' : 'border-border'}`}
                   >
                     <option value="">
-                      Selecciona {formData.receptorTipo === 'usuario' ? 'un usuario' : 'una banda'}
+                      Selecciona {formData.receptorTipo === 'usuario' ? 'un miembro' : 'una banda'}
                     </option>
                     {formData.receptorTipo === 'usuario' ? (
                       usuarios.length === 0 ? (
-                        <option disabled>No hay usuarios disponibles</option>
+                        <option disabled>No hay miembros disponibles</option>
                       ) : (
                         usuarios.map((usuario) => (
                           <option key={usuario.id} value={usuario.id}>

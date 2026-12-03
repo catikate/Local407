@@ -1,343 +1,401 @@
 import { useState, useEffect } from 'react';
+import { Plus, Home } from 'lucide-react';
 import localService from '../services/localService';
 import bandaService from '../services/bandaService';
 import usuarioService from '../services/usuarioService';
+import invitacionService from '../services/invitacionService';
 import { useAuth } from '../hooks/useAuth';
+import { Button, Card, Badge, Input, Modal, Alerta } from '../components/ui';
+import { mensajeDeError } from '../utils/errores';
+import {
+  esAdminDeLocal,
+  localesDelMiembro,
+  miembrosDeLocal,
+  nombreCompleto,
+} from '../utils/membresia';
 
-function Locales() {
+/** Miembros, bandas y, para el admin, invitaciones y traspaso de un local. */
+const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
+  const soyAdmin = esAdminDeLocal(local, userId);
+  const miembros = miembrosDeLocal(local);
+  const bandasDelLocal = bandas.filter((b) => b.local?.id === local.id);
+
+  const [usuarios, setUsuarios] = useState([]);
+  const [pendientes, setPendientes] = useState([]);
+  const [invitadoId, setInvitadoId] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+
+  const cargarInvitaciones = async () => {
+    const delLocal = await invitacionService.getByLocal(local.id);
+    setPendientes((delLocal || []).filter((i) => i.estado === 'PENDIENTE'));
+  };
+
+  useEffect(() => {
+    if (!soyAdmin) return;
+    const cargar = async () => {
+      try {
+        const [respuesta] = await Promise.all([usuarioService.getAll(), cargarInvitaciones()]);
+        setUsuarios(respuesta.data || []);
+      } catch (err) {
+        console.error('Error loading invitation data:', err);
+        setError(mensajeDeError(err, 'Error al cargar las invitaciones'));
+      }
+    };
+    cargar();
+  }, [local.id, soyAdmin]);
+
+  const ejecutar = async (accion, mensajeFallo, mensajeExito = '') => {
+    try {
+      setOcupado(true);
+      setError('');
+      setAviso('');
+      await accion();
+      setAviso(mensajeExito);
+    } catch (err) {
+      console.error(mensajeFallo, err);
+      setError(mensajeDeError(err, mensajeFallo));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const invitar = () =>
+    ejecutar(
+      async () => {
+        await invitacionService.create(local.id, Number(invitadoId));
+        setInvitadoId('');
+        await cargarInvitaciones();
+      },
+      'Error al enviar la invitación',
+      'Invitación enviada'
+    );
+
+  const cancelarInvitacion = (invitacion) =>
+    ejecutar(async () => {
+      await invitacionService.delete(invitacion.id);
+      await cargarInvitaciones();
+    }, 'Error al cancelar la invitación');
+
+  const quitar = (miembro) => {
+    const pregunta = `¿Quitar a ${nombreCompleto(miembro)} del local? Saldrá de sus bandas aquí y se cancelarán sus reservas personales futuras.`;
+    if (!window.confirm(pregunta)) return;
+    ejecutar(async () => {
+      await localService.removeUsuario(local.id, miembro.id);
+      await onCambio();
+    }, 'Error al quitar al miembro');
+  };
+
+  const traspasar = (miembro) => {
+    const pregunta = `¿Traspasar la función de admin a ${nombreCompleto(miembro)}? Tú seguirás siendo miembro, pero dejarás de administrar el local.`;
+    if (!window.confirm(pregunta)) return;
+    ejecutar(
+      async () => {
+        await localService.traspasarAdmin(local.id, miembro.id);
+        await onCambio();
+      },
+      'Error al traspasar la función de admin',
+      `${nombreCompleto(miembro)} es ahora admin del local`
+    );
+  };
+
+  // No se ofrece invitar a quien ya es miembro o tiene una invitación sin responder
+  const excluidos = new Set([...miembros.map((m) => m.id), ...pendientes.map((i) => i.a?.id)]);
+  const invitables = usuarios.filter((u) => !excluidos.has(u.id));
+
+  return (
+    <Modal titulo={local.nombre} onClose={onClose}>
+      <Alerta>{error}</Alerta>
+      <Alerta tipo="success">{aviso}</Alerta>
+
+      <section>
+        <h3 className="font-semibold text-text-primary mb-2">Miembros</h3>
+        <ul className="divide-y divide-border">
+          {miembros.map((miembro) => (
+            <li key={miembro.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium text-text-primary">
+                  {nombreCompleto(miembro)}{' '}
+                  {esAdminDeLocal(local, miembro.id) && <Badge variant="accent">Admin</Badge>}
+                </p>
+                <p className="text-sm text-text-muted truncate">{miembro.email}</p>
+              </div>
+              {soyAdmin && miembro.id !== userId && (
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => traspasar(miembro)} disabled={ocupado}>
+                    Hacer admin
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => quitar(miembro)} disabled={ocupado}>
+                    Quitar
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {soyAdmin && (
+          <p className="text-sm text-text-muted mt-2">
+            Para salir del local, antes tienes que traspasar la función de admin.
+          </p>
+        )}
+      </section>
+
+      {soyAdmin && (
+        <section className="space-y-3">
+          <h3 className="font-semibold text-text-primary">Invitar a un miembro</h3>
+          <Input
+            type="select"
+            aria-label="Persona a invitar"
+            placeholder="Selecciona una persona"
+            value={invitadoId}
+            onChange={(e) => setInvitadoId(e.target.value)}
+            options={invitables.map((u) => ({
+              value: u.id,
+              label: `${nombreCompleto(u)} (${u.email})`,
+            }))}
+          />
+          <Button size="sm" onClick={invitar} disabled={!invitadoId || ocupado}>
+            Enviar invitación
+          </Button>
+
+          {pendientes.length > 0 && (
+            <div>
+              <h4 className="text-sm font-medium text-text-secondary mb-1">Pendientes de respuesta</h4>
+              <ul className="divide-y divide-border">
+                {pendientes.map((invitacion) => (
+                  <li key={invitacion.id} className="flex items-center justify-between gap-2 py-2">
+                    <span className="text-text-primary">{nombreCompleto(invitacion.a)}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => cancelarInvitacion(invitacion)}
+                      disabled={ocupado}
+                    >
+                      Cancelar invitación
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section>
+        <h3 className="font-semibold text-text-primary mb-2">Bandas</h3>
+        {bandasDelLocal.length > 0 ? (
+          <ul className="space-y-1">
+            {bandasDelLocal.map((banda) => (
+              <li key={banda.id} className="text-text-primary">{banda.nombre}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-text-muted">No hay bandas en este local</p>
+        )}
+      </section>
+    </Modal>
+  );
+};
+
+const Locales = () => {
   const { user } = useAuth();
   const [locales, setLocales] = useState([]);
   const [bandas, setBandas] = useState([]);
-  const [usuarios, setUsuarios] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [showForm, setShowForm] = useState(false);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [editingLocal, setEditingLocal] = useState(null);
-  const [selectedLocal, setSelectedLocal] = useState(null);
-  const [selectedUsuarioId, setSelectedUsuarioId] = useState('');
-  const [formData, setFormData] = useState({
-    nombre: ''
-  });
+  const [error, setError] = useState('');
+  const [detalleId, setDetalleId] = useState(null);
+  // null: formulario cerrado. { local: null }: local nuevo
+  const [formulario, setFormulario] = useState(null);
+  const [nombre, setNombre] = useState('');
+  const [errorFormulario, setErrorFormulario] = useState('');
+  const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    fetchLocales();
-    fetchBandas();
-    fetchUsuarios();
-  }, []);
+    if (user) {
+      cargar();
+    }
+  }, [user]);
 
-  const fetchLocales = async () => {
+  const cargar = async () => {
     try {
-      setLoading(true);
-      const response = await localService.getAll();
-      const todosLocales = response.data || [];
-
-      // Filtrar solo los locales donde el usuario es admin o miembro
-      const misLocales = todosLocales.filter(local => {
-        // Si es admin del local
-        if (local.admin?.id === user?.id) return true;
-
-        // Si es miembro del local (a través de usuarioLocales)
-        if (local.usuarioLocales && local.usuarioLocales.some(ul => ul.usuario?.id === user?.id)) {
-          return true;
-        }
-
-        return false;
-      });
-
-      setLocales(misLocales);
-      setError(null);
+      const [respuestaLocales, respuestaBandas] = await Promise.all([
+        localService.getAll(),
+        bandaService.getAll(),
+      ]);
+      setLocales(localesDelMiembro(respuestaLocales.data, user.id));
+      setBandas(respuestaBandas.data || []);
     } catch (err) {
-      setError('Error al cargar los locales');
-      console.error('Error al cargar locales:', err);
-      setLocales([]);
+      console.error('Error loading locales:', err);
+      setError(mensajeDeError(err, 'Error al cargar los locales'));
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchBandas = async () => {
-    try {
-      const response = await bandaService.getAll();
-      setBandas(response.data);
-    } catch (err) {
-      console.error('Error al cargar bandas:', err);
-    }
+  const abrirFormulario = (local = null) => {
+    setFormulario({ local });
+    setNombre(local?.nombre || '');
+    setErrorFormulario('');
   };
 
-  const fetchUsuarios = async () => {
-    try {
-      const response = await usuarioService.getAll();
-      setUsuarios(response.data);
-    } catch (err) {
-      console.error('Error al cargar usuarios:', err);
-    }
-  };
-
-  const handleSubmit = async (e) => {
+  const guardar = async (e) => {
     e.preventDefault();
     try {
-      const localData = {
-        ...formData,
-        admin: { id: user.id }
-      };
-
-      if (editingLocal) {
-        await localService.update(editingLocal.id, localData);
+      setGuardando(true);
+      setErrorFormulario('');
+      if (formulario.local) {
+        // El color se reenvía: el backend sustituye el que haya por el que reciba
+        await localService.update(formulario.local.id, { nombre, color: formulario.local.color });
       } else {
-        await localService.create(localData);
+        await localService.create({ nombre });
       }
-      fetchLocales();
-      resetForm();
+      setFormulario(null);
+      await cargar();
     } catch (err) {
-      setError('Error al guardar el local');
-      console.error(err);
+      console.error('Error saving local:', err);
+      setErrorFormulario(mensajeDeError(err, 'Error al guardar el local'));
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const handleEdit = (local) => {
-    setEditingLocal(local);
-    setFormData({
-      nombre: local.nombre
-    });
-    setShowForm(true);
-  };
-
-  const handleDelete = async (id) => {
-    if (window.confirm('¿Estás seguro de eliminar este local?')) {
-      try {
-        await localService.delete(id);
-        fetchLocales();
-      } catch (err) {
-        setError('Error al eliminar el local');
-        console.error(err);
-      }
-    }
-  };
-
-  const handleShowDetails = async (local) => {
+  const eliminar = async (local) => {
+    const pregunta = `¿Eliminar el local "${local.nombre}"? También se borrará tu equipo que esté en él.`;
+    if (!window.confirm(pregunta)) return;
     try {
-      const response = await localService.getById(local.id);
-      setSelectedLocal(response.data);
-      setShowDetailsModal(true);
+      setError('');
+      await localService.delete(local.id);
+      await cargar();
     } catch (err) {
-      setError('Error al cargar los detalles');
-      console.error(err);
+      console.error('Error deleting local:', err);
+      setError(mensajeDeError(err, 'Error al eliminar el local'));
     }
   };
 
-  const handleAddUsuario = async () => {
-    if (!selectedUsuarioId) {
-      alert('Por favor selecciona un usuario');
-      return;
-    }
-
+  const salir = async (local) => {
+    const pregunta = `¿Salir del local "${local.nombre}"? Saldrás de sus bandas y se cancelarán tus reservas personales futuras en él.`;
+    if (!window.confirm(pregunta)) return;
     try {
-      await localService.addUsuario(selectedLocal.id, selectedUsuarioId);
-      const response = await localService.getById(selectedLocal.id);
-      setSelectedLocal(response.data);
-      setSelectedUsuarioId('');
-      fetchLocales();
+      setError('');
+      await localService.removeUsuario(local.id, user.id);
+      await cargar();
     } catch (err) {
-      setError('Error al agregar usuario');
-      console.error(err);
+      console.error('Error leaving local:', err);
+      setError(mensajeDeError(err, 'Error al salir del local'));
     }
   };
 
-  const handleRemoveUsuario = async (usuarioId) => {
-    if (window.confirm('¿Estás seguro de quitar este usuario del local?')) {
-      try {
-        await localService.removeUsuario(selectedLocal.id, usuarioId);
-        const response = await localService.getById(selectedLocal.id);
-        setSelectedLocal(response.data);
-        fetchLocales();
-      } catch (err) {
-        setError('Error al quitar usuario');
-        console.error(err);
-      }
-    }
-  };
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent"></div>
+      </div>
+    );
+  }
 
-  const resetForm = () => {
-    setFormData({
-      nombre: ''
-    });
-    setEditingLocal(null);
-    setShowForm(false);
-  };
-
-  const closeDetailsModal = () => {
-    setShowDetailsModal(false);
-    setSelectedLocal(null);
-    setSelectedUsuarioId('');
-  };
-
-  // Obtener usuarios del local seleccionado
-  const getLocalUsuarios = () => {
-    if (!selectedLocal || !selectedLocal.usuarioLocales) return [];
-    return selectedLocal.usuarioLocales.map(ul => ul.usuario);
-  };
-
-  // Obtener bandas del local seleccionado
-  const getLocalBandas = () => {
-    if (!selectedLocal) return [];
-    return bandas.filter(b => b.local && b.local.id === selectedLocal.id);
-  };
-
-  // Filtrar usuarios que NO están en el local
-  const getAvailableUsuarios = () => {
-    const localUsuarios = getLocalUsuarios();
-    const localUsuariosIds = localUsuarios.map(u => u.id);
-    return usuarios.filter(u => !localUsuariosIds.includes(u.id));
-  };
-
-  if (loading) return <div className="loading">Cargando locales...</div>;
+  const detalle = locales.find((l) => l.id === detalleId);
 
   return (
-    <div className="locales-page">
-      <div className="header">
-        <h1>Gestión de Locales</h1>
-        <button onClick={() => setShowForm(true)} className="btn-primary">
-          + Nuevo Local
-        </button>
+    <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-text-primary mb-2">Mis locales</h1>
+          <p className="text-text-secondary">Los locales de los que eres miembro</p>
+        </div>
+        <Button icon={Plus} onClick={() => abrirFormulario()}>
+          Nuevo local
+        </Button>
       </div>
 
-      {error && <div className="error-message">{error}</div>}
+      <Alerta>{error}</Alerta>
 
-      {showForm && (
-        <div className="modal-overlay" onClick={resetForm}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h2>{editingLocal ? 'Editar Local' : 'Nuevo Local'}</h2>
-            <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label>Nombre *</label>
-                <input
-                  type="text"
-                  value={formData.nombre}
-                  onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-actions">
-                <button type="button" onClick={resetForm} className="btn-secondary">
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary">
-                  {editingLocal ? 'Actualizar' : 'Crear'}
-                </button>
-              </div>
-            </form>
-          </div>
+      {locales.length > 0 ? (
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {locales.map((local) => {
+            const soyAdmin = esAdminDeLocal(local, user.id);
+            const total = miembrosDeLocal(local).length;
+            return (
+              <li key={local.id} aria-label={local.nombre}>
+                <Card className="space-y-3 h-full">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-semibold text-text-primary">{local.nombre}</h2>
+                    {soyAdmin && <Badge variant="accent">Eres admin</Badge>}
+                  </div>
+                  <p className="text-sm text-text-secondary">
+                    Admin: {nombreCompleto(local.admin)} · {total}{' '}
+                    {total === 1 ? 'miembro' : 'miembros'}
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
+                    <Button size="sm" onClick={() => setDetalleId(local.id)}>
+                      Miembros
+                    </Button>
+                    {soyAdmin ? (
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => abrirFormulario(local)}>
+                          Editar
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => eliminar(local)}>
+                          Eliminar
+                        </Button>
+                      </>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => salir(local)}>
+                        Salir del local
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="text-center py-12 px-4 bg-card-bg border border-border rounded-lg">
+          <Home className="w-12 h-12 mx-auto mb-3 text-text-muted" />
+          <p className="text-text-secondary">
+            Todavía no eres miembro de ningún local. Crea uno o espera la invitación de su admin.
+          </p>
         </div>
       )}
 
-      {showDetailsModal && selectedLocal && (
-        <div className="modal-overlay" onClick={closeDetailsModal}>
-          <div className="modal-content modal-large" onClick={(e) => e.stopPropagation()}>
-            <h2>Detalles de "{selectedLocal.nombre}"</h2>
-
-            <div className="details-section">
-              <h3>Bandas del Local</h3>
-              {getLocalBandas().length > 0 ? (
-                <div className="bandas-list">
-                  {getLocalBandas().map((banda) => (
-                    <div key={banda.id} className="list-item">
-                      <span className="item-name">{banda.nombre}</span>
-                      <span className="item-description">{banda.descripcion || 'Sin descripción'}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="empty-message">No hay bandas en este local</p>
-              )}
+      {formulario && (
+        <Modal
+          titulo={formulario.local ? 'Editar local' : 'Nuevo local'}
+          onClose={() => setFormulario(null)}
+        >
+          <form onSubmit={guardar} className="space-y-4">
+            <Alerta>{errorFormulario}</Alerta>
+            <Input
+              label="Nombre"
+              aria-label="Nombre"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              required
+            />
+            <div className="flex gap-2">
+              <Button variant="secondary" fullWidth onClick={() => setFormulario(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" fullWidth loading={guardando}>
+                {formulario.local ? 'Guardar' : 'Crear'}
+              </Button>
             </div>
-
-            <div className="details-section">
-              <h3>Usuarios del Local</h3>
-              {getLocalUsuarios().length > 0 ? (
-                <div className="usuarios-list">
-                  {getLocalUsuarios().map((usuario) => (
-                    <div key={usuario.id} className="list-item">
-                      <span className="item-name">{usuario.nombre} {usuario.apellido}</span>
-                      <span className="item-email">{usuario.email}</span>
-                      <button
-                        onClick={() => handleRemoveUsuario(usuario.id)}
-                        className="btn-delete-small"
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="empty-message">No hay usuarios en este local</p>
-              )}
-            </div>
-
-            <div className="add-section">
-              <h3>Agregar Usuario</h3>
-              <div className="add-form">
-                <select
-                  value={selectedUsuarioId}
-                  onChange={(e) => setSelectedUsuarioId(e.target.value)}
-                  className="select-usuario"
-                >
-                  <option value="">Seleccionar usuario...</option>
-                  {getAvailableUsuarios().map((usuario) => (
-                    <option key={usuario.id} value={usuario.id}>
-                      {usuario.nombre} {usuario.apellido} ({usuario.email})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleAddUsuario}
-                  className="btn-primary"
-                  disabled={!selectedUsuarioId}
-                >
-                  Agregar
-                </button>
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button onClick={closeDetailsModal} className="btn-secondary">
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
 
-      <div className="locales-grid">
-        {locales.map((local) => (
-          <div key={local.id} className="local-card">
-            <h3>{local.nombre}</h3>
-            <p className="local-admin">
-              <strong>Admin:</strong> {local.admin?.nombre} {local.admin?.apellido}
-            </p>
-            <div className="card-actions">
-              <button onClick={() => handleShowDetails(local)} className="btn-info">
-                Ver Detalles
-              </button>
-              <button onClick={() => handleEdit(local)} className="btn-edit">
-                Editar
-              </button>
-              <button onClick={() => handleDelete(local.id)} className="btn-delete">
-                Eliminar
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {locales.length === 0 && !loading && (
-        <div className="empty-state">
-          <p>No hay locales registrados</p>
-        </div>
+      {detalle && (
+        <DetalleLocal
+          local={detalle}
+          bandas={bandas}
+          userId={user.id}
+          onClose={() => setDetalleId(null)}
+          onCambio={cargar}
+        />
       )}
     </div>
   );
-}
+};
 
 export default Locales;

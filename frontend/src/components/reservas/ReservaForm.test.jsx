@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ReservaForm from './ReservaForm';
 import { AuthContext } from '../../context/AuthContext';
@@ -21,8 +21,9 @@ const mockUser = {
 };
 
 const mockLocales = [
-  { id: 1, nombre: 'Local 1' },
-  { id: 2, nombre: 'Local 2' }
+  { id: 1, nombre: 'Local 1', admin: mockUser, usuarioLocales: [] },
+  { id: 2, nombre: 'Local 2', admin: { id: 9 }, usuarioLocales: [{ usuario: mockUser }] },
+  { id: 3, nombre: 'Local Ajeno', admin: { id: 9 }, usuarioLocales: [] }
 ];
 
 const mockBandas = [
@@ -124,6 +125,96 @@ describe('ReservaForm', () => {
     await waitFor(() => {
       const localField = getSelect('Local');
       expect(localField).toBeInTheDocument();
+    });
+  });
+
+  it('solo ofrece los locales de los que se es miembro', async () => {
+    const user = userEvent.setup();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={vi.fn()} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    await waitFor(() => expect(getSelect('Local')).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(getSelect('Local'));
+
+    const opciones = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(opciones).toEqual(['Local 1', 'Local 2']);
+  });
+
+  // Los campos opcionales vacíos no pueden bloquear el envío
+  it.each([
+    ['un ensayo sin banda', null, { localId: 'Local 1' }, { local: { id: 1 } }],
+    ['un show personal sin local ni banda', 'Show Personal', {}, {}],
+  ])('permite enviar %s', async (_, tipo, seleccion, esperado) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    if (tipo) {
+      await user.click(getSelect('Tipo de Evento'));
+      await user.click(await screen.findByRole('option', { name: tipo }));
+    }
+    if (seleccion.localId) {
+      await waitFor(() => expect(getSelect('Local')).not.toHaveAttribute('aria-disabled', 'true'));
+      await user.click(getSelect('Local'));
+      await user.click(await screen.findByRole('option', { name: seleccion.localId }));
+    }
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de inicio/), { target: { value: '2030-07-02T10:00' } });
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de fin/), { target: { value: '2030-07-02T12:30' } });
+    await user.click(screen.getByRole('button', { name: 'Crear Reserva' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    const enviado = onSubmit.mock.calls[0][0];
+    expect(enviado.local).toEqual(esperado.local);
+    expect(enviado).not.toHaveProperty('banda');
+  });
+
+  // El backend guarda la hora local sin zona: convertirla a UTC la desplazaría
+  it('al guardar sin cambios conserva las horas de la reserva', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={mockReserva} loading={false} />
+      </TestWrapper>
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Actualizar' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      fechaInicio: '2025-01-15T10:00:00',
+      fechaFin: '2025-01-15T12:00:00',
+    });
+  });
+
+  it('envía las horas tal como se escriben', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <TestWrapper>
+        <ReservaForm open={true} onClose={vi.fn()} onSubmit={onSubmit} reserva={null} loading={false} />
+      </TestWrapper>
+    );
+
+    // Un show personal no exige local ni banda
+    await user.click(getSelect('Tipo de Evento'));
+    await user.click(await screen.findByRole('option', { name: 'Show Personal' }));
+    // En verano, para que una conversión a UTC se note también en Europa
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de inicio/), { target: { value: '2030-07-02T10:00' } });
+    fireEvent.change(screen.getByLabelText(/Fecha y hora de fin/), { target: { value: '2030-07-02T12:30' } });
+    await user.click(screen.getByRole('button', { name: 'Crear Reserva' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      fechaInicio: '2030-07-02T10:00:00',
+      fechaFin: '2030-07-02T12:30:00',
     });
   });
 
@@ -271,7 +362,7 @@ describe('ReservaForm', () => {
     await user.click(checkbox);
 
     await waitFor(() => {
-      expect(screen.getByText(/requieren la aprobación de todos los usuarios del local/i)).toBeInTheDocument();
+      expect(screen.getByText(/requieren la aprobación de todos los miembros del local/i)).toBeInTheDocument();
     });
   });
 

@@ -101,7 +101,7 @@ const Register = () => {
       <Container maxWidth="sm">
         <Box textAlign="center" mb={4}>
           <Typography variant="h3" component="h1" gutterBottom fontWeight={600}>
-            NICHO
+            Local407
           </Typography>
           <Typography variant="h6" color="text.secondary">
             Plataforma de gestión para músiques y artistas

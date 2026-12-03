@@ -13,7 +13,7 @@ import ApprovalRequests from './pages/ApprovalRequests';
 import Items from './pages/Items';
 import Locales from './pages/Locales';
 import Bandas from './pages/Bandas';
-import MisBandas from './pages/MisBandas';
+import Invitaciones from './pages/Invitaciones';
 import Prestamos from './pages/Prestamos';
 import Reservas from './pages/Reservas';
 import Profile from './pages/Profile';
@@ -99,12 +99,13 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/mis-bandas" element={<Navigate to="/bandas" replace />} />
           <Route
-            path="/mis-bandas"
+            path="/invitaciones"
             element={
               <ProtectedRoute>
                 <Layout>
-                  <MisBandas />
+                  <Invitaciones />
                 </Layout>
               </ProtectedRoute>
             }

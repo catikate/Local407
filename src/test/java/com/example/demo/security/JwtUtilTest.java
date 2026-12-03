@@ -3,6 +3,7 @@ package com.example.demo.security;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.util.Date;
 
@@ -16,12 +17,12 @@ class JwtUtilTest {
 
     @BeforeEach
     void setUp() {
-        jwtUtil = new JwtUtil(TEST_SECRET);
+        jwtUtil = new JwtUtil(TEST_SECRET, new MockEnvironment());
     }
 
     @Test
     void testGenerateToken_ReturnsValidToken() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         
         assertThat(token).isNotNull();
         assertThat(token).isNotEmpty();
@@ -30,7 +31,7 @@ class JwtUtilTest {
 
     @Test
     void testExtractEmail_ReturnsCorrectEmail() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         String extractedEmail = jwtUtil.extractEmail(token);
         
         assertThat(extractedEmail).isEqualTo(TEST_EMAIL);
@@ -38,7 +39,7 @@ class JwtUtilTest {
 
     @Test
     void testExtractExpiration_ReturnsValidDate() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         Date expiration = jwtUtil.extractExpiration(token);
         
         assertThat(expiration).isNotNull();
@@ -47,7 +48,7 @@ class JwtUtilTest {
 
     @Test
     void testValidateToken_WithValidToken_ReturnsTrue() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         Boolean isValid = jwtUtil.validateToken(token, TEST_EMAIL);
         
         assertThat(isValid).isTrue();
@@ -55,7 +56,7 @@ class JwtUtilTest {
 
     @Test
     void testValidateToken_WithWrongEmail_ReturnsFalse() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         Boolean isValid = jwtUtil.validateToken(token, "wrong@example.com");
         
         assertThat(isValid).isFalse();
@@ -63,17 +64,24 @@ class JwtUtilTest {
 
     @Test
     void testGenerateToken_ForDifferentUsers_GeneratesDifferentTokens() {
-        String token1 = jwtUtil.generateToken("user1@example.com");
-        String token2 = jwtUtil.generateToken("user2@example.com");
+        String token1 = jwtUtil.generateToken(1L, "user1@example.com");
+        String token2 = jwtUtil.generateToken(2L, "user2@example.com");
         
         assertThat(token1).isNotEqualTo(token2);
     }
 
     @Test
     void testExtractClaim_CanExtractSubject() {
-        String token = jwtUtil.generateToken(TEST_EMAIL);
+        String token = jwtUtil.generateToken(1L, TEST_EMAIL);
         String subject = jwtUtil.extractClaim(token, Claims::getSubject);
         
         assertThat(subject).isEqualTo(TEST_EMAIL);
+    }
+
+    @Test
+    void testExtractUserId_ReturnsTheIdInTheToken() {
+        String token = jwtUtil.generateToken(42L, TEST_EMAIL);
+
+        assertThat(jwtUtil.extractUserId(token)).isEqualTo(42L);
     }
 }

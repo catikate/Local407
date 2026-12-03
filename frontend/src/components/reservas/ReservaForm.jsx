@@ -23,6 +23,11 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import localService from '../../services/localService';
 import bandaService from '../../services/bandaService';
+import { esMiembroDeLocal } from '../../utils/membresia';
+
+// Un selector sin valor llega como ''. Para entonces number() ya lo ha convertido en NaN,
+// así que hay que mirar el valor original
+const vacioANull = (value, originalValue) => (originalValue === '' ? null : value);
 
 // Schema de validación
 const reservaSchema = yup.object({
@@ -35,14 +40,14 @@ const reservaSchema = yup.object({
     .when('tipoEvento', {
       is: 'ENSAYO',
       then: (schema) => schema.required('El local es obligatorio para ensayos').typeError('Debes seleccionar un local'),
-      otherwise: (schema) => schema.nullable().transform((value) => value === '' ? null : value),
+      otherwise: (schema) => schema.nullable().transform(vacioANull),
     }),
   bandaId: yup
     .number()
     .when('tipoEvento', {
       is: 'SHOW',
       then: (schema) => schema.required('La banda es obligatoria para shows').typeError('Debes seleccionar una banda'),
-      otherwise: (schema) => schema.nullable().transform((value) => value === '' ? null : value),
+      otherwise: (schema) => schema.nullable().transform(vacioANull),
     }),
   fechaInicio: yup
     .string()
@@ -104,7 +109,9 @@ const ReservaForm = ({ open, onClose, onSubmit, reserva, loading }) => {
     try {
       setLoadingLocales(true);
       const response = await localService.getAll();
-      setLocales(response.data || []);
+      setLocales((response.data || []).filter(
+        (local) => esMiembroDeLocal(local, user.id) || local.id === reserva?.local?.id
+      ));
     } catch (error) {
       console.error('Error loading locales:', error);
       setLocales([]);
@@ -173,8 +180,10 @@ const ReservaForm = ({ open, onClose, onSubmit, reserva, loading }) => {
     // Preparar datos para el backend
     const reservaData = {
       tipoEvento: data.tipoEvento,
-      fechaInicio: new Date(data.fechaInicio).toISOString(),
-      fechaFin: new Date(data.fechaFin).toISOString(),
+      // El valor de datetime-local ya es hora local, que es lo que guarda el backend (sin
+      // zona). Convertirlo a UTC con toISOString lo desplazaría
+      fechaInicio: `${data.fechaInicio}:00`,
+      fechaFin: `${data.fechaFin}:00`,
       esReservaDiaCompleto: data.esReservaDiaCompleto && data.tipoEvento === 'ENSAYO',
       notas: data.notas || null,
       usuario: { id: user.id },
@@ -205,7 +214,7 @@ const ReservaForm = ({ open, onClose, onSubmit, reserva, loading }) => {
             {/* Información sobre tipo de evento */}
             {tipoEvento === 'ENSAYO' && esReservaDiaCompleto && (
               <Alert severity="info" sx={{ mb: 3 }}>
-                Las reservas de día completo requieren la aprobación de todos los usuarios del local.
+                Las reservas de día completo requieren la aprobación de todos los miembros del local.
               </Alert>
             )}
             {tipoEvento === 'SHOW' && (
@@ -389,7 +398,7 @@ const ReservaForm = ({ open, onClose, onSubmit, reserva, loading }) => {
                             disabled={isEditing}
                           />
                         }
-                        label="Reserva de día completo (requiere aprobación de todos los usuarios del local)"
+                        label="Reserva de día completo (requiere aprobación de todos los miembros del local)"
                       />
                     )}
                   />

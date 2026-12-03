@@ -2,9 +2,12 @@ package com.example.demo.controller;
 
 import com.example.demo.dto.NotificacionResponse;
 import com.example.demo.model.Notificacion;
+import com.example.demo.security.AuthenticatedUser;
+import com.example.demo.service.PermisosService;
 import com.example.demo.service.NotificacionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,12 +24,17 @@ public class NotificacionController {
     @Autowired
     private NotificacionService notificationService;
 
+    @Autowired
+    private PermisosService permisos;
+
     /**
      * Obtener notificaciones no leídas de un usuario
      * GET /api/notifications/usuario/{usuarioId}/unread
      */
     @GetMapping("/usuario/{usuarioId}/unread")
-    public ResponseEntity<List<NotificacionResponse>> getUnread(@PathVariable Long usuarioId) {
+    public ResponseEntity<List<NotificacionResponse>> getUnread(@PathVariable Long usuarioId,
+            @AuthenticationPrincipal AuthenticatedUser yo) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         List<Notificacion> notifications = notificationService.getNotificacionesNoLeidas(usuarioId);
 
         List<NotificacionResponse> response = notifications.stream()
@@ -41,7 +49,9 @@ public class NotificacionController {
      * GET /api/notifications/usuario/{usuarioId}
      */
     @GetMapping("/usuario/{usuarioId}")
-    public ResponseEntity<List<NotificacionResponse>> getAll(@PathVariable Long usuarioId) {
+    public ResponseEntity<List<NotificacionResponse>> getAll(@PathVariable Long usuarioId,
+            @AuthenticationPrincipal AuthenticatedUser yo) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         List<Notificacion> notifications = notificationService.getTodasLasNotificaciones(usuarioId);
 
         List<NotificacionResponse> response = notifications.stream()
@@ -56,7 +66,9 @@ public class NotificacionController {
      * GET /api/notifications/usuario/{usuarioId}/unread/count
      */
     @GetMapping("/usuario/{usuarioId}/unread/count")
-    public ResponseEntity<Map<String, Long>> getUnreadCount(@PathVariable Long usuarioId) {
+    public ResponseEntity<Map<String, Long>> getUnreadCount(@PathVariable Long usuarioId,
+            @AuthenticationPrincipal AuthenticatedUser yo) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         long count = notificationService.contarNoLeidas(usuarioId);
         return ResponseEntity.ok(Map.of("count", count));
     }
@@ -68,8 +80,10 @@ public class NotificacionController {
     @PatchMapping("/{id}/read")
     public ResponseEntity<Void> markAsRead(
         @PathVariable Long id,
-        @RequestParam Long usuarioId
+        @RequestParam Long usuarioId,
+        @AuthenticationPrincipal AuthenticatedUser yo
     ) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         notificationService.marcarComoLeida(id, usuarioId);
         return ResponseEntity.noContent().build();
     }
@@ -79,7 +93,9 @@ public class NotificacionController {
      * PATCH /api/notifications/usuario/{usuarioId}/read-all
      */
     @PatchMapping("/usuario/{usuarioId}/read-all")
-    public ResponseEntity<Void> markAllAsRead(@PathVariable Long usuarioId) {
+    public ResponseEntity<Void> markAllAsRead(@PathVariable Long usuarioId,
+            @AuthenticationPrincipal AuthenticatedUser yo) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         notificationService.marcarTodasComoLeidas(usuarioId);
         return ResponseEntity.noContent().build();
     }
@@ -91,8 +107,10 @@ public class NotificacionController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteNotification(
         @PathVariable Long id,
-        @RequestParam Long usuarioId
+        @RequestParam Long usuarioId,
+        @AuthenticationPrincipal AuthenticatedUser yo
     ) {
+        permisos.exigirSoyYo(yo.id(), usuarioId);
         notificationService.eliminarNotificacion(id, usuarioId);
         return ResponseEntity.noContent().build();
     }

@@ -77,6 +77,12 @@ public class NotificacionService {
      * Notificar nueva reserva creada
      */
     public void notificarReservaCreada(Reserva reserva, Usuario creador) {
+        // Sin banda no hay a quién avisar. Si esto fallara, se anularía también la reserva:
+        // el aviso comparte su transacción
+        if (reserva.getBanda() == null) {
+            return;
+        }
+
         // Notificar a todos los miembros de la banda excepto al creador
         for (Usuario miembro : reserva.getBanda().getMiembros()) {
             if (!miembro.getId().equals(creador.getId())) {

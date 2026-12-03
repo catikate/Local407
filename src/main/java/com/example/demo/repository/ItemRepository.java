@@ -11,6 +11,7 @@ import java.util.List;
 @Repository
 public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findByUsuarioId(Long usuarioId);
+    boolean existsByPropietarioBandaId(Long bandaId);
     List<Item> findByLocalActualId(Long localId);
     List<Item> findByPrestadoAId(Long prestadoAId);
     List<Item> findByLocalActualIdIn(List<Long> localIds);
