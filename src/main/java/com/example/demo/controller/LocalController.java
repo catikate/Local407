@@ -27,17 +27,19 @@ public class LocalController {
     @Autowired
     private MembresiaService membresias;
 
-    // La lista y el detalle quedan abiertos a cualquier usuario autenticado: los usan los formularios
+    // La lista y el detalle quedan abiertos a cualquier usuario autenticado: los usan los formularios.
+    // Los miembros (con su correo) solo se incluyen si quien consulta pertenece al local.
 
     @GetMapping
-    public ResponseEntity<List<Local>> getAllLocales() {
-        return ResponseEntity.ok(localService.findAll());
+    public ResponseEntity<List<Local>> getAllLocales(@AuthenticationPrincipal AuthenticatedUser yo) {
+        return ResponseEntity.ok(permisos.localesVisibles(yo.id(), localService.findAll()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Local> getLocalById(@PathVariable Long id) {
+    public ResponseEntity<Local> getLocalById(@PathVariable Long id,
+                                              @AuthenticationPrincipal AuthenticatedUser yo) {
         return localService.findById(id)
-                .map(ResponseEntity::ok)
+                .map(local -> ResponseEntity.ok(permisos.localVisible(yo.id(), local)))
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -45,7 +47,7 @@ public class LocalController {
     public ResponseEntity<List<Local>> getLocalesByAdminId(@PathVariable Long adminId,
                                                            @AuthenticationPrincipal AuthenticatedUser yo) {
         permisos.exigirSoyYo(yo.id(), adminId);
-        return ResponseEntity.ok(localService.findByAdminId(adminId));
+        return ResponseEntity.ok(permisos.localesVisibles(yo.id(), localService.findByAdminId(adminId)));
     }
 
     @PostMapping
@@ -56,7 +58,7 @@ public class LocalController {
         if (request.getColor() != null) {
             local.setColor(request.getColor());
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(localService.crear(local));
+        return ResponseEntity.status(HttpStatus.CREATED).body(permisos.localVisible(yo.id(), localService.crear(local)));
     }
 
     @PutMapping("/{id}")
@@ -68,7 +70,7 @@ public class LocalController {
                     // El admin solo cambia con el traspaso
                     local.setNombre(request.getNombre());
                     local.setColor(request.getColor());
-                    return ResponseEntity.ok(localService.save(local));
+                    return ResponseEntity.ok(permisos.localVisible(yo.id(), localService.save(local)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -97,7 +99,7 @@ public class LocalController {
             return ResponseEntity.notFound().build();
         }
         permisos.exigirQueEsteEnLocal(usuarioId, localId);
-        return ResponseEntity.ok(localService.traspasarAdmin(local, nuevo));
+        return ResponseEntity.ok(permisos.localVisible(yo.id(), localService.traspasarAdmin(local, nuevo)));
     }
 
     @PostMapping("/{localId}/usuarios/{usuarioId}")
@@ -106,7 +108,7 @@ public class LocalController {
         permisos.exigirAdminDeLocal(yo.id(), localId);
         Local local = localService.addUsuario(localId, usuarioId);
         if (local != null) {
-            return ResponseEntity.ok(local);
+            return ResponseEntity.ok(permisos.localVisible(yo.id(), local));
         }
         return ResponseEntity.notFound().build();
     }
@@ -120,6 +122,6 @@ public class LocalController {
             return ResponseEntity.notFound().build();
         }
         membresias.salir(usuarioId, local);
-        return ResponseEntity.of(localService.findById(localId));
+        return ResponseEntity.of(localService.findById(localId).map(l -> permisos.localVisible(yo.id(), l)));
     }
 }

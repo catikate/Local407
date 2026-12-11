@@ -1,5 +1,6 @@
 package com.example.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 
 @Entity
@@ -20,6 +21,7 @@ public class Invitacion {
 
     @ManyToOne
     @JoinColumn(name = "local_id", nullable = false)
+    @JsonIgnoreProperties("usuarioLocales")
     private Local local;
 
     @Enumerated(EnumType.STRING)
