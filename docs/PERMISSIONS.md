@@ -49,7 +49,7 @@ Users are created only through `/api/auth/register`.
 
 | Action | Allowed |
 |---|---|
-| List, view | Any logged-in user. The member list (with emails) is included only for people in the space; everyone else gets `usuarioLocales: []` |
+| List, view | Any logged-in user. The member list (with emails) and the admin's email are included only for people in the space; everyone else gets `usuarioLocales: []` and the admin without `email` |
 | List by admin | That admin |
 | Create | Any logged-in user, who becomes its admin and first member |
 | Rename, recolour, delete | Space admin. See [Deleting a space](#deleting-a-space) |
@@ -180,8 +180,9 @@ admin, as with invitations sent before this rule.
    then manage its items.
 4. **Cancelling a booking only notifies people when it belongs to a band.**
 5. **The user list is open** to every logged-in user, with email addresses, and registration
-   is open, so anyone can look up registered people. Every space response also names its
-   admin (with email). Space and band responses no longer list members to people outside the
-   space.
+   is open, so anyone can look up registered people, including each space's admin. Space and
+   band responses no longer list members, or the admin's email, to people outside the space,
+   but the admin's name still shows, and an invitation shows its sender's email to the person
+   invited.
 6. **Changing the password or email, or deleting the account, does not ask for the current
    password.** A token also stays valid after a password change, until it expires (10 hours).

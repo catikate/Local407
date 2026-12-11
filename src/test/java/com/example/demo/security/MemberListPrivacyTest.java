@@ -93,6 +93,37 @@ class MemberListPrivacyTest extends HttpSecurityTestBase {
         assertThat(json(removed).get("usuarioLocales")).isEmpty();
     }
 
+    @Test
+    void theAdminEmailIsOnlyForPeopleInTheSpace() {
+        for (Session who : new Session[] {admin, member}) {
+            assertThat(spaceIn("/api/locales", who).get("admin").get("email").asText())
+                    .as(who.email()).isEqualTo(admin.email());
+            assertThat(json(get("/api/locales/" + space.getId(), who)).get("admin").get("email").asText())
+                    .isEqualTo(admin.email());
+        }
+        for (JsonNode seen : new JsonNode[] {spaceIn("/api/locales", outsider),
+                json(get("/api/locales/" + space.getId(), outsider))}) {
+            // Se sigue viendo quién administra el local, pero no cómo escribirle
+            assertThat(seen.get("admin").get("id").asLong()).isEqualTo(admin.id());
+            assertThat(seen.get("admin").get("nombre").asText()).isEqualTo("Test");
+            assertThat(seen.get("admin").get("email").isNull()).isTrue();
+        }
+        assertThat(get("/api/locales", outsider).body()).doesNotContain(admin.email());
+        assertThat(get("/api/locales/" + space.getId(), outsider).body()).doesNotContain(admin.email());
+    }
+
+    @Test
+    void theAdminEmailIsAlsoHiddenInsideBands() {
+        for (String path : new String[] {"/api/bandas", "/api/bandas/local/" + space.getId()}) {
+            assertThat(bandIn(path, member).get("local").get("admin").get("email").asText())
+                    .as(path).isEqualTo(admin.email());
+            assertThat(bandIn(path, outsider).get("local").get("admin").get("email").isNull())
+                    .as(path).isTrue();
+            assertThat(get(path, outsider).body()).as(path).doesNotContain(admin.email());
+        }
+        assertThat(get("/api/bandas/" + band.getId(), outsider).body()).doesNotContain(admin.email());
+    }
+
     // --- Bandas ---
 
     @Test
