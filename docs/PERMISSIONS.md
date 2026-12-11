@@ -38,7 +38,9 @@ Databases created before direct membership need a
 |---|---|
 | List, view by ID | Yourself and the people who share a space with you (a space's admin counts as a member). For anyone else the list leaves them out and the ID answers `404`, as if they did not exist |
 | Find by email | Any logged-in user, with the exact address. This is how an admin invites someone who shares no space with them |
-| Update, delete | The account owner |
+| Update name or surname | The account owner |
+| Change email or password | The account owner, sending `contraseniaActual` (the current password). Without it, or with a wrong one: `403` and nothing changes. Sending the email you already have is not a change |
+| Delete | The account owner, sending `{"contraseniaActual": "..."}` as the body of the `DELETE`. The password is checked before anything else, so without it nobody learns why the account could not be deleted |
 
 Deleting an account never deletes a space or anyone else's items. It is refused (`409`) while
 the person administers a space, or while bands, bookings, loans, notifications or other records
@@ -188,5 +190,4 @@ admin, as with invitations sent before this rule.
    show the sender's email to the person invited. Spaces and bands hide their members and the
    admin's email from people outside the space, and the user list only holds people who share
    a space with you.
-6. **Changing the password or email, or deleting the account, does not ask for the current
-   password.** A token also stays valid after a password change, until it expires (10 hours).
+6. **A token stays valid after a password change**, until it expires (10 hours).

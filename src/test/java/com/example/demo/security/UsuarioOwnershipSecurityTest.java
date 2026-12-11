@@ -78,7 +78,8 @@ class UsuarioOwnershipSecurityTest extends HttpSecurityTestBase {
     void usersCanDeleteTheirOwnAccountAndTheTokenStopsWorking() {
         Session user = register();
 
-        assertThat(send("DELETE", "/api/usuarios/" + user.id(), null, user.token()).statusCode())
+        assertThat(send("DELETE", "/api/usuarios/" + user.id(),
+                Map.of("contraseniaActual", user.password()), user.token()).statusCode())
                 .isEqualTo(204);
 
         assertThat(usuarioRepository.findById(user.id())).isEmpty();
@@ -91,7 +92,7 @@ class UsuarioOwnershipSecurityTest extends HttpSecurityTestBase {
         Session other = register();
 
         HttpResponse<String> response = send("PUT", "/api/usuarios/" + user.id(),
-                Map.of("email", other.email()), user.token());
+                Map.of("email", other.email(), "contraseniaActual", user.password()), user.token());
 
         assertThat(response.statusCode()).isEqualTo(409);
         assertThat(stored(user.id()).getEmail()).isEqualTo(user.email());
@@ -112,7 +113,8 @@ class UsuarioOwnershipSecurityTest extends HttpSecurityTestBase {
         Session user = register();
         String oldEmail = user.email();
         assertThat(send("PUT", "/api/usuarios/" + user.id(),
-                Map.of("email", uniqueEmail()), user.token()).statusCode()).isEqualTo(200);
+                Map.of("email", uniqueEmail(), "contraseniaActual", user.password()), user.token()).statusCode())
+                .isEqualTo(200);
 
         // Otra persona registra el email que ha quedado libre
         HttpResponse<String> registration = send("POST", "/api/auth/register", Map.of(

@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.repository.ItemRepository;
 import com.example.demo.exception.ConflictException;
 import com.example.demo.repository.LocalRepository;
+import com.example.demo.dto.ConfirmarContraseniaRequest;
 import com.example.demo.dto.UpdateUsuarioRequest;
 import com.example.demo.model.Usuario;
 import com.example.demo.security.AuthenticatedUser;
@@ -15,6 +16,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @RestController
@@ -82,6 +84,14 @@ public class UsuarioController {
         if (request.contrasenia() != null && UsuarioService.isPasswordTooLong(request.contrasenia())) {
             return ResponseEntity.badRequest().body("La contraseña no puede superar los 72 bytes");
         }
+        Usuario usuario = usuarioOpt.get();
+        // Cambiar cómo se entra a la cuenta exige la contraseña actual: un token robado no basta.
+        // Se comprueba antes de decir si el email nuevo ya está registrado
+        boolean cambiaEmail = request.email() != null && !request.email().equals(usuario.getEmail());
+        if ((cambiaEmail || request.contrasenia() != null)
+                && !usuarioService.verificarContrasenia(usuario, request.contraseniaActual())) {
+            return contraseniaActualIncorrecta();
+        }
         if (request.email() != null && usuarioService.findByEmail(request.email())
                 .filter(otro -> !otro.getId().equals(id))
                 .isPresent()) {
@@ -89,7 +99,6 @@ public class UsuarioController {
         }
 
         // Se modifica la entidad existente, solo en los campos editables
-        Usuario usuario = usuarioOpt.get();
         if (request.nombre() != null) {
             usuario.setNombre(request.nombre());
         }
@@ -106,12 +115,19 @@ public class UsuarioController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteUsuario(@PathVariable Long id,
-                                              @AuthenticationPrincipal AuthenticatedUser actual) {
+    public ResponseEntity<?> deleteUsuario(@PathVariable Long id,
+                                           @RequestBody(required = false) ConfirmarContraseniaRequest confirmacion,
+                                           @AuthenticationPrincipal AuthenticatedUser actual) {
         if (!actual.id().equals(id)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        if (usuarioService.findById(id).isPresent()) {
+        Optional<Usuario> cuenta = usuarioService.findById(id);
+        // Antes de revelar nada sobre el estado de la cuenta (409) hay que acreditar quién la borra
+        if (cuenta.isPresent() && !usuarioService.verificarContrasenia(cuenta.get(),
+                confirmacion == null ? null : confirmacion.contraseniaActual())) {
+            return contraseniaActualIncorrecta();
+        }
+        if (cuenta.isPresent()) {
             if (!localRepository.findByAdminId(id).isEmpty()) {
                 throw new ConflictException("Administras un local: traspasa su función o bórralo antes "
                         + "de eliminar tu cuenta");
@@ -132,6 +148,11 @@ public class UsuarioController {
             return ResponseEntity.noContent().build();
         }
         return ResponseEntity.notFound().build();
+    }
+
+    private static ResponseEntity<Map<String, String>> contraseniaActualIncorrecta() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("error", "La contraseña actual no es correcta"));
     }
 
     private static boolean isBlankIfPresent(String value) {

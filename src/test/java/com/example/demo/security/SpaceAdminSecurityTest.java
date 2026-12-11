@@ -308,7 +308,8 @@ class SpaceAdminSecurityTest extends HttpSecurityTestBase {
 
         assertThat(status("PUT", "/api/locales/" + space.getId() + "/admin/" + mate.id(), null, admin))
                 .isEqualTo(200);
-        assertThat(status("DELETE", "/api/usuarios/" + admin.id(), null, admin)).isEqualTo(204);
+        assertThat(status("DELETE", "/api/usuarios/" + admin.id(), Map.of("contraseniaActual", admin.password()), admin))
+                .isEqualTo(204);
         assertThat(localRepository.findById(space.getId())).isPresent();
         assertThat(itemRepository.findById(theirs.getId())).isPresent();
     }
@@ -459,7 +460,7 @@ class SpaceAdminSecurityTest extends HttpSecurityTestBase {
     }
 
     private void assertRefused(String path, Session who, String reason) {
-        HttpResponse<String> response = send("DELETE", path, null, who.token());
+        HttpResponse<String> response = send("DELETE", path, Map.of("contraseniaActual", who.password()), who.token());
         assertThat(response.statusCode()).as(path + " " + response.body()).isEqualTo(409);
         assertThat(json(response).get("error").asText()).contains(reason);
     }
