@@ -246,8 +246,8 @@ public class PermisosService {
 
     // --- Quién ve los miembros ---
     // Locales y bandas los puede consultar cualquiera (los usan los formularios), pero la lista
-    // de miembros, con sus correos, solo la ve quien pertenece al local. Se devuelve una copia
-    // sin guardar: la entidad real no se toca.
+    // de miembros y el correo del admin solo los ve quien pertenece al local. Se devuelve una
+    // copia sin guardar: la entidad real no se toca.
 
     public Local localVisible(Long yo, Local local) {
         return vistaDeLocal(pertenencia(yo), local);
@@ -268,17 +268,31 @@ public class PermisosService {
     }
 
     private static Local vistaDeLocal(Pertenencia p, Local local) {
-        Local vista = new Local(local.getNombre(), local.getAdmin());
+        boolean pertenece = p.locales().contains(local.getId());
+        Local vista = new Local(local.getNombre(), pertenece ? local.getAdmin() : sinCorreo(local.getAdmin()));
         vista.setId(local.getId());
         vista.setColor(local.getColor());
-        if (p.locales().contains(local.getId())) {
+        if (pertenece) {
             vista.setUsuarioLocales(new HashSet<>(local.getUsuarioLocales()));
         }
         return vista;
     }
 
+    /** Copia del usuario con solo lo que identifica a la persona: sin correo. */
+    private static Usuario sinCorreo(Usuario usuario) {
+        if (usuario == null) {
+            return null;
+        }
+        Usuario copia = new Usuario();
+        copia.setId(usuario.getId());
+        copia.setNombre(usuario.getNombre());
+        copia.setApellido(usuario.getApellido());
+        return copia;
+    }
+
     private static Banda vistaDeBanda(Pertenencia p, Banda banda) {
-        Banda vista = new Banda(banda.getNombre(), banda.getDescripcion(), banda.getLocal());
+        Local local = banda.getLocal() == null ? null : vistaDeLocal(p, banda.getLocal());
+        Banda vista = new Banda(banda.getNombre(), banda.getDescripcion(), local);
         vista.setId(banda.getId());
         vista.setColor(banda.getColor());
         if (banda.getLocal() != null && p.locales().contains(banda.getLocal().getId())) {
