@@ -49,7 +49,11 @@ describe('Locales', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     localService.getAll.mockResolvedValue({ data: [localPropio, localCompartido, localAjeno] });
     bandaService.getAll.mockResolvedValue({ data: [] });
-    usuarioService.getAll.mockResolvedValue({ data: [yo, bea, carla, dani] });
+    usuarioService.getByEmail.mockImplementation(async (correo) => {
+      const persona = [yo, bea, carla, dani].find((u) => u.email === correo);
+      if (!persona) throw { response: { status: 404 } };
+      return { data: persona };
+    });
     invitacionService.getByLocal.mockResolvedValue([{ id: 5, estado: 'PENDIENTE', a: dani }]);
   });
 
@@ -81,21 +85,54 @@ describe('Locales', () => {
     expect(invitacionService.getByLocal).not.toHaveBeenCalled();
   });
 
-  it('el admin invita a quien no es miembro ni tiene una invitación pendiente', async () => {
+  const buscarCorreo = async (user, dialogo, correo) => {
+    await dialogo.findByRole('textbox', { name: 'Correo de la persona a invitar' });
+    await user.type(dialogo.getByRole('textbox', { name: 'Correo de la persona a invitar' }), correo);
+    await user.click(dialogo.getByRole('button', { name: 'Buscar' }));
+  };
+
+  it('el admin invita, por su correo exacto, a quien no es miembro ni tiene una invitación pendiente', async () => {
     const user = userEvent.setup();
     invitacionService.create.mockResolvedValue({});
     renderLocales();
 
     const dialogo = await abrirMiembros(user, 'Sala Propia');
-    await dialogo.findByRole('option', { name: /Carla Nueva/ });
-    const opciones = dialogo.getAllByRole('option').map((o) => o.textContent);
-    expect(opciones).toEqual(['Selecciona una persona', 'Carla Nueva (carla@example.com)']);
+    expect(dialogo.getByRole('button', { name: 'Enviar invitación' })).toBeDisabled();
+    await buscarCorreo(user, dialogo, 'carla@example.com');
 
-    await user.selectOptions(dialogo.getByRole('combobox', { name: 'Persona a invitar' }), '3');
+    expect(await dialogo.findByText('Carla Nueva (carla@example.com)')).toBeInTheDocument();
     await user.click(dialogo.getByRole('button', { name: 'Enviar invitación' }));
 
+    expect(usuarioService.getByEmail).toHaveBeenCalledWith('carla@example.com');
     expect(invitacionService.create).toHaveBeenCalledWith(10, 3);
     expect(await dialogo.findByText('Invitación enviada')).toBeInTheDocument();
+  });
+
+  it('avisa si el correo no es de ninguna cuenta y no ofrece invitar', async () => {
+    const user = userEvent.setup();
+    renderLocales();
+
+    const dialogo = await abrirMiembros(user, 'Sala Propia');
+    await buscarCorreo(user, dialogo, 'nadie@example.com');
+
+    expect(await dialogo.findByText('No hay ninguna cuenta con ese correo')).toBeInTheDocument();
+    expect(dialogo.getByRole('button', { name: 'Enviar invitación' })).toBeDisabled();
+  });
+
+  it('no deja invitar a quien ya es miembro ni a quien tiene una invitación pendiente', async () => {
+    const user = userEvent.setup();
+    renderLocales();
+
+    const dialogo = await abrirMiembros(user, 'Sala Propia');
+    await buscarCorreo(user, dialogo, 'bea@example.com');
+    expect(await dialogo.findByText(/Ya es miembro de este local/)).toBeInTheDocument();
+    expect(dialogo.getByRole('button', { name: 'Enviar invitación' })).toBeDisabled();
+
+    await user.clear(dialogo.getByRole('textbox', { name: 'Correo de la persona a invitar' }));
+    await buscarCorreo(user, dialogo, 'dani@example.com');
+    expect(await dialogo.findByText(/Ya tiene una invitación pendiente/)).toBeInTheDocument();
+    expect(dialogo.getByRole('button', { name: 'Enviar invitación' })).toBeDisabled();
+    expect(invitacionService.create).not.toHaveBeenCalled();
   });
 
   it('el admin traspasa su función y deja de ver las acciones de admin', async () => {

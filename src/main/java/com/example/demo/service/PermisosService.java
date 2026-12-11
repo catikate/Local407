@@ -301,6 +301,29 @@ public class PermisosService {
         return vista;
     }
 
+    // --- Quién ve a quién ---
+    // Una persona ve a las que comparten algún local con ella (y a sí misma). El resto se
+    // encuentra solo escribiendo su correo exacto.
+
+    private Set<Long> companeros(Long yo) {
+        Set<Long> ids = new HashSet<>();
+        ids.add(yo);
+        Set<Long> locales = pertenencia(yo).locales();
+        localRepository.findAllById(locales).forEach(l -> ids.add(l.getAdmin().getId()));
+        locales.forEach(id -> usuarioLocalRepository.findByLocalId(id)
+                .forEach(ul -> ids.add(ul.getId().getUsuarioId())));
+        return ids;
+    }
+
+    public List<Usuario> usuariosVisibles(Long yo, List<Usuario> usuarios) {
+        Set<Long> visibles = companeros(yo);
+        return usuarios.stream().filter(u -> visibles.contains(u.getId())).toList();
+    }
+
+    public boolean puedeVerUsuario(Long yo, Long usuarioId) {
+        return companeros(yo).contains(usuarioId);
+    }
+
     // --- Referencias que llegan en el cuerpo ({"id": 1}) ---
     // Nunca se usan tal cual: se cargan de la base de datos (400 si faltan o no existen).
 
