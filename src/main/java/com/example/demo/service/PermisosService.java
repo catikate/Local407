@@ -244,6 +244,49 @@ public class PermisosService {
         return membresias.stream().filter(m -> p.locales().contains(m.getLocal().getId())).toList();
     }
 
+    // --- Quién ve los miembros ---
+    // Locales y bandas los puede consultar cualquiera (los usan los formularios), pero la lista
+    // de miembros, con sus correos, solo la ve quien pertenece al local. Se devuelve una copia
+    // sin guardar: la entidad real no se toca.
+
+    public Local localVisible(Long yo, Local local) {
+        return vistaDeLocal(pertenencia(yo), local);
+    }
+
+    public List<Local> localesVisibles(Long yo, List<Local> locales) {
+        Pertenencia p = pertenencia(yo);
+        return locales.stream().map(l -> vistaDeLocal(p, l)).toList();
+    }
+
+    public Banda bandaVisible(Long yo, Banda banda) {
+        return vistaDeBanda(pertenencia(yo), banda);
+    }
+
+    public List<Banda> bandasVisibles(Long yo, List<Banda> bandas) {
+        Pertenencia p = pertenencia(yo);
+        return bandas.stream().map(b -> vistaDeBanda(p, b)).toList();
+    }
+
+    private static Local vistaDeLocal(Pertenencia p, Local local) {
+        Local vista = new Local(local.getNombre(), local.getAdmin());
+        vista.setId(local.getId());
+        vista.setColor(local.getColor());
+        if (p.locales().contains(local.getId())) {
+            vista.setUsuarioLocales(new HashSet<>(local.getUsuarioLocales()));
+        }
+        return vista;
+    }
+
+    private static Banda vistaDeBanda(Pertenencia p, Banda banda) {
+        Banda vista = new Banda(banda.getNombre(), banda.getDescripcion(), banda.getLocal());
+        vista.setId(banda.getId());
+        vista.setColor(banda.getColor());
+        if (banda.getLocal() != null && p.locales().contains(banda.getLocal().getId())) {
+            vista.setMiembros(new HashSet<>(banda.getMiembros()));
+        }
+        return vista;
+    }
+
     // --- Referencias que llegan en el cuerpo ({"id": 1}) ---
     // Nunca se usan tal cual: se cargan de la base de datos (400 si faltan o no existen).
 

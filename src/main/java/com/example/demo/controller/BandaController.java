@@ -25,28 +25,32 @@ public class BandaController {
     @Autowired
     private PermisosService permisos;
 
-    // Las consultas quedan abiertas a cualquier usuario autenticado: las usan los formularios
+    // Las consultas quedan abiertas a cualquier usuario autenticado: las usan los formularios.
+    // Los miembros solo se incluyen si quien consulta pertenece al local de la banda.
 
     @GetMapping
-    public ResponseEntity<List<Banda>> getAllBandas() {
-        return ResponseEntity.ok(bandaService.findAll());
+    public ResponseEntity<List<Banda>> getAllBandas(@AuthenticationPrincipal AuthenticatedUser yo) {
+        return ResponseEntity.ok(permisos.bandasVisibles(yo.id(), bandaService.findAll()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Banda> getBandaById(@PathVariable Long id) {
+    public ResponseEntity<Banda> getBandaById(@PathVariable Long id,
+                                              @AuthenticationPrincipal AuthenticatedUser yo) {
         return bandaService.findById(id)
-                .map(ResponseEntity::ok)
+                .map(banda -> ResponseEntity.ok(permisos.bandaVisible(yo.id(), banda)))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/local/{localId}")
-    public ResponseEntity<List<Banda>> getBandasByLocalId(@PathVariable Long localId) {
-        return ResponseEntity.ok(bandaService.findByLocalId(localId));
+    public ResponseEntity<List<Banda>> getBandasByLocalId(@PathVariable Long localId,
+                                                          @AuthenticationPrincipal AuthenticatedUser yo) {
+        return ResponseEntity.ok(permisos.bandasVisibles(yo.id(), bandaService.findByLocalId(localId)));
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<Banda>> searchBandasByNombre(@RequestParam String nombre) {
-        return ResponseEntity.ok(bandaService.findByNombre(nombre));
+    public ResponseEntity<List<Banda>> searchBandasByNombre(@RequestParam String nombre,
+                                                            @AuthenticationPrincipal AuthenticatedUser yo) {
+        return ResponseEntity.ok(permisos.bandasVisibles(yo.id(), bandaService.findByNombre(nombre)));
     }
 
     @PostMapping
@@ -59,7 +63,7 @@ public class BandaController {
         if (request.getColor() != null) {
             banda.setColor(request.getColor());
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(bandaService.save(banda));
+        return ResponseEntity.status(HttpStatus.CREATED).body(permisos.bandaVisible(yo.id(), bandaService.save(banda)));
     }
 
     @PutMapping("/{id}")
@@ -74,7 +78,7 @@ public class BandaController {
                     banda.setDescripcion(request.getDescripcion());
                     banda.setColor(request.getColor());
                     banda.setLocal(destino);
-                    return ResponseEntity.ok(bandaService.save(banda));
+                    return ResponseEntity.ok(permisos.bandaVisible(yo.id(), bandaService.save(banda)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -98,7 +102,7 @@ public class BandaController {
             // Una banda no da acceso a su local: solo entra quien ya pertenece a él
             permisos.exigirQueEsteEnLocal(usuarioId, banda.getLocal().getId());
         });
-        return responder(() -> bandaService.addMiembro(bandaId, usuarioId));
+        return responder(yo, () -> bandaService.addMiembro(bandaId, usuarioId));
     }
 
     @DeleteMapping("/{bandaId}/miembros/{usuarioId}")
@@ -108,7 +112,7 @@ public class BandaController {
         if (!yo.id().equals(usuarioId)) {
             bandaService.findById(bandaId).ifPresent(banda -> permisos.exigirGestionarBanda(yo.id(), banda));
         }
-        return responder(() -> bandaService.removeMiembro(bandaId, usuarioId));
+        return responder(yo, () -> bandaService.removeMiembro(bandaId, usuarioId));
     }
 
     /** Para mover una banda hay que ser admin del destino, y todos sus miembros deben estar ya en él. */
@@ -122,8 +126,8 @@ public class BandaController {
         return destino;
     }
 
-    private static ResponseEntity<Banda> responder(Supplier<Banda> accion) {
+    private ResponseEntity<Banda> responder(AuthenticatedUser yo, Supplier<Banda> accion) {
         Banda banda = accion.get();
-        return banda != null ? ResponseEntity.ok(banda) : ResponseEntity.notFound().build();
+        return banda != null ? ResponseEntity.ok(permisos.bandaVisible(yo.id(), banda)) : ResponseEntity.notFound().build();
     }
 }

@@ -49,7 +49,7 @@ Users are created only through `/api/auth/register`.
 
 | Action | Allowed |
 |---|---|
-| List, view | Any logged-in user |
+| List, view | Any logged-in user. The member list (with emails) is included only for people in the space; everyone else gets `usuarioLocales: []` |
 | List by admin | That admin |
 | Create | Any logged-in user, who becomes its admin and first member |
 | Rename, recolour, delete | Space admin. See [Deleting a space](#deleting-a-space) |
@@ -94,7 +94,7 @@ or be removed (`409`) until they transfer the role.
 
 | Action | Allowed |
 |---|---|
-| List, view, list by space, search | Any logged-in user |
+| List, view, list by space, search | Any logged-in user. `miembros` (with emails) is filled only for people in the band's space; everyone else gets `[]` |
 | Create | Space members, in their space. The creator is the only member |
 | Edit, delete | Band members, or the admin of the band's space. A band with items, bookings or loans cannot be deleted (`409`) |
 | Move to another space | As for editing, and the caller must be the admin of the target space. Every band member must already belong to it (`409`) |
@@ -179,8 +179,9 @@ admin, as with invitations sent before this rule.
 3. **The space admin controls band membership**, so they could add themselves to a band and
    then manage its items.
 4. **Cancelling a booking only notifies people when it belongs to a band.**
-5. **User, space and band lists are open** to every logged-in user, and their responses
-   include email addresses. Space responses list each space's members and band responses each
-   band's members, so the limits on `/api/usuario-locales` do not hide who is in a space.
+5. **The user list is open** to every logged-in user, with email addresses, and registration
+   is open, so anyone can look up registered people. Every space response also names its
+   admin (with email). Space and band responses no longer list members to people outside the
+   space.
 6. **Changing the password or email, or deleting the account, does not ask for the current
    password.** A token also stays valid after a password change, until it expires (10 hours).

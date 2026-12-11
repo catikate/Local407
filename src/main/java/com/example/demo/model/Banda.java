@@ -23,8 +23,10 @@ public class Banda {
     @Column(name = "color", length = 7)
     private String color = "#2196F3";
 
+    // Los miembros del local no se listan aquí: solo se devuelven en las respuestas de /api/locales
     @ManyToOne
     @JoinColumn(name = "local_id", nullable = false)
+    @JsonIgnoreProperties("usuarioLocales")
     private Local local;
 
     @ManyToMany
