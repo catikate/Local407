@@ -36,7 +36,8 @@ Databases created before direct membership need a
 
 | Action | Allowed |
 |---|---|
-| List, view, find by email | Any logged-in user |
+| List, view by ID | Yourself and the people who share a space with you (a space's admin counts as a member). For anyone else the list leaves them out and the ID answers `404`, as if they did not exist |
+| Find by email | Any logged-in user, with the exact address. This is how an admin invites someone who shares no space with them |
 | Update, delete | The account owner |
 
 Deleting an account never deletes a space or anyone else's items. It is refused (`409`) while
@@ -179,10 +180,10 @@ admin, as with invitations sent before this rule.
 3. **The space admin controls band membership**, so they could add themselves to a band and
    then manage its items.
 4. **Cancelling a booking only notifies people when it belongs to a band.**
-5. **The user list is open** to every logged-in user, with email addresses, and registration
-   is open, so anyone can look up registered people, including each space's admin. Space and
-   band responses no longer list members, or the admin's email, to people outside the space,
-   but the admin's name still shows, and an invitation shows its sender's email to the person
-   invited.
+5. **Anyone can check whether an email address is registered**, and get the person's name and
+   ID, through `GET /api/usuarios/email/{email}`, and registration is open. Invitations also
+   show the sender's email to the person invited. Spaces and bands hide their members and the
+   admin's email from people outside the space, and the user list only holds people who share
+   a space with you.
 6. **Changing the password or email, or deleting the account, does not ask for the current
    password.** A token also stays valid after a password change, until it expires (10 hours).

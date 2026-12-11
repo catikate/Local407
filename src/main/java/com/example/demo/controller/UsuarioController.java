@@ -6,6 +6,7 @@ import com.example.demo.repository.LocalRepository;
 import com.example.demo.dto.UpdateUsuarioRequest;
 import com.example.demo.model.Usuario;
 import com.example.demo.security.AuthenticatedUser;
+import com.example.demo.service.PermisosService;
 import com.example.demo.service.UsuarioService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -29,18 +30,30 @@ public class UsuarioController {
     @Autowired
     private ItemRepository itemRepository;
 
+    @Autowired
+    private PermisosService permisos;
+
+    // La lista y la consulta por id solo alcanzan a quien comparte un local con quien consulta.
+    // Para cualquier otra persona la respuesta es 404, igual que si no existiera.
+
     @GetMapping
-    public ResponseEntity<List<Usuario>> getAllUsuarios() {
-        return ResponseEntity.ok(usuarioService.findAll());
+    public ResponseEntity<List<Usuario>> getAllUsuarios(@AuthenticationPrincipal AuthenticatedUser yo) {
+        return ResponseEntity.ok(permisos.usuariosVisibles(yo.id(), usuarioService.findAll()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Usuario> getUsuarioById(@PathVariable Long id) {
+    public ResponseEntity<Usuario> getUsuarioById(@PathVariable Long id,
+                                                  @AuthenticationPrincipal AuthenticatedUser yo) {
+        if (!permisos.puedeVerUsuario(yo.id(), id)) {
+            return ResponseEntity.notFound().build();
+        }
         return usuarioService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    // Abierta a cualquier usuario autenticado: así el admin de un local invita a quien aún no
+    // comparte local con él, escribiendo su correo exacto.
     @GetMapping("/email/{email}")
     public ResponseEntity<Usuario> getUsuarioByEmail(@PathVariable String email) {
         return usuarioService.findByEmail(email)

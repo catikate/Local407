@@ -20,9 +20,9 @@ const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
   const miembros = miembrosDeLocal(local);
   const bandasDelLocal = bandas.filter((b) => b.local?.id === local.id);
 
-  const [usuarios, setUsuarios] = useState([]);
   const [pendientes, setPendientes] = useState([]);
-  const [invitadoId, setInvitadoId] = useState('');
+  const [correo, setCorreo] = useState('');
+  const [encontrado, setEncontrado] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -36,8 +36,7 @@ const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
     if (!soyAdmin) return;
     const cargar = async () => {
       try {
-        const [respuesta] = await Promise.all([usuarioService.getAll(), cargarInvitaciones()]);
-        setUsuarios(respuesta.data || []);
+        await cargarInvitaciones();
       } catch (err) {
         console.error('Error loading invitation data:', err);
         setError(mensajeDeError(err, 'Error al cargar las invitaciones'));
@@ -61,11 +60,33 @@ const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
     }
   };
 
+  // A quien aún no comparte local con el admin solo se le encuentra por su correo exacto
+  const buscar = async () => {
+    setEncontrado(null);
+    setError('');
+    setAviso('');
+    try {
+      setOcupado(true);
+      const respuesta = await usuarioService.getByEmail(correo.trim());
+      setEncontrado(respuesta.data);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        setError('No hay ninguna cuenta con ese correo');
+      } else {
+        console.error('Error al buscar a la persona', err);
+        setError(mensajeDeError(err, 'Error al buscar a la persona'));
+      }
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const invitar = () =>
     ejecutar(
       async () => {
-        await invitacionService.create(local.id, Number(invitadoId));
-        setInvitadoId('');
+        await invitacionService.create(local.id, encontrado.id);
+        setEncontrado(null);
+        setCorreo('');
         await cargarInvitaciones();
       },
       'Error al enviar la invitación',
@@ -100,9 +121,14 @@ const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
     );
   };
 
-  // No se ofrece invitar a quien ya es miembro o tiene una invitación sin responder
-  const excluidos = new Set([...miembros.map((m) => m.id), ...pendientes.map((i) => i.a?.id)]);
-  const invitables = usuarios.filter((u) => !excluidos.has(u.id));
+  // No se invita a quien ya es miembro o tiene una invitación sin responder
+  const motivoParaNoInvitar = !encontrado
+    ? ''
+    : miembros.some((m) => m.id === encontrado.id)
+      ? 'Ya es miembro de este local'
+      : pendientes.some((i) => i.a?.id === encontrado.id)
+        ? 'Ya tiene una invitación pendiente'
+        : '';
 
   return (
     <Modal titulo={local.nombre} onClose={onClose}>
@@ -144,18 +170,28 @@ const DetalleLocal = ({ local, bandas, userId, onClose, onCambio }) => {
       {soyAdmin && (
         <section className="space-y-3">
           <h3 className="font-semibold text-text-primary">Invitar a un miembro</h3>
-          <Input
-            type="select"
-            aria-label="Persona a invitar"
-            placeholder="Selecciona una persona"
-            value={invitadoId}
-            onChange={(e) => setInvitadoId(e.target.value)}
-            options={invitables.map((u) => ({
-              value: u.id,
-              label: `${nombreCompleto(u)} (${u.email})`,
-            }))}
-          />
-          <Button size="sm" onClick={invitar} disabled={!invitadoId || ocupado}>
+          <div className="flex gap-2">
+            <Input
+              type="email"
+              aria-label="Correo de la persona a invitar"
+              placeholder="Correo exacto de la persona"
+              value={correo}
+              onChange={(e) => {
+                setCorreo(e.target.value);
+                setEncontrado(null);
+              }}
+            />
+            <Button size="sm" variant="secondary" onClick={buscar} disabled={!correo.trim() || ocupado}>
+              Buscar
+            </Button>
+          </div>
+          {encontrado && (
+            <p className="text-sm text-text-primary">
+              {nombreCompleto(encontrado)} ({encontrado.email})
+              {motivoParaNoInvitar && <span className="text-text-muted"> · {motivoParaNoInvitar}</span>}
+            </p>
+          )}
+          <Button size="sm" onClick={invitar} disabled={!encontrado || !!motivoParaNoInvitar || ocupado}>
             Enviar invitación
           </Button>
 
