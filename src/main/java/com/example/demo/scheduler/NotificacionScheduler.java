@@ -6,6 +6,7 @@ import com.example.demo.repository.ReservaRepository;
 import com.example.demo.repository.UsuarioRepository;
 import com.example.demo.service.EmailService;
 import com.example.demo.service.NotificacionService;
+import com.example.demo.service.PrestamoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,9 @@ public class NotificacionScheduler {
 
     @Autowired
     private PrestamoRepository prestamoRepository;
+
+    @Autowired
+    private PrestamoService prestamoService;
 
     /**
      * RECORDATORIO DE PAGO MENSUAL
@@ -211,7 +215,7 @@ public class NotificacionScheduler {
     /**
      * VERIFICAR ITEMS VENCIDOS (NO DEVUELTOS A TIEMPO)
      * Se ejecuta todos los días a las 10:00
-     * Notifica al propietario sobre items no devueltos
+     * Marca los préstamos como VENCIDO y avisa una vez a quienes gestionan el item
      */
     @Scheduled(cron = "0 0 10 * * ?")
     public void verificarItemsVencidos() {
@@ -219,39 +223,9 @@ public class NotificacionScheduler {
         log.info("Verificando items con préstamos vencidos...");
         log.info("========================================");
 
-        LocalDateTime ahora = LocalDateTime.now();
+        List<Prestamo> vencidos = prestamoService.procesarPrestamosVencidos();
 
-        // Buscar préstamos activos cuya fecha de devolución ya pasó
-        List<Prestamo> prestamosVencidos = prestamoRepository
-            .findByEstadoAndFechaDevolucionEsperadaBefore(
-                EstadoPrestamo.ACTIVO,
-                ahora
-            );
-
-        log.info("Encontrados {} préstamos vencidos", prestamosVencidos.size());
-
-        int notificacionesEnviadas = 0;
-
-        for (Prestamo prestamo : prestamosVencidos) {
-            try {
-                Usuario propietario = prestamo.getItem().getPropietarioUsuario();
-                if (propietario == null || propietario.getEmail() == null) {
-                    continue;
-                }
-
-                // Verificar si ya se notificó hoy (evitar spam)
-                // TODO: Implementar lógica para no enviar múltiples veces al día
-
-                // Notificar al propietario
-                notificationService.notificarItemVencido(prestamo);
-                notificacionesEnviadas++;
-
-            } catch (Exception e) {
-                log.error("Error notificando item vencido: {}", e.getMessage());
-            }
-        }
-
-        log.info("Notificaciones de items vencidos enviadas: {}", notificacionesEnviadas);
+        log.info("Préstamos marcados como vencidos: {}", vencidos.size());
     }
 
     /**

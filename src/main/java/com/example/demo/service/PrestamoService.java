@@ -27,6 +27,9 @@ public class PrestamoService {
     @Autowired
     private NotificacionService notificationService;
 
+    @Autowired
+    private PermisosService permisos;
+
     public List<Prestamo> findAll() {
         return prestamoRepository.findAll();
     }
@@ -68,10 +71,10 @@ public class PrestamoService {
         // Asignar el item completo al préstamo
         prestamo.setItem(item);
 
-        // Validar que el item no esté ya prestado
+        // Validar que el item no esté ya prestado (un préstamo vencido sigue fuera)
         List<Prestamo> prestamosActivos = prestamoRepository.findByItemId(item.getId())
                 .stream()
-                .filter(p -> p.getEstado() == EstadoPrestamo.ACTIVO)
+                .filter(p -> p.getEstado() != EstadoPrestamo.DEVUELTO)
                 .toList();
 
         if (!prestamosActivos.isEmpty()) {
@@ -107,8 +110,8 @@ public class PrestamoService {
         Prestamo prestamo = prestamoRepository.findById(prestamoId)
                 .orElseThrow(() -> new IllegalArgumentException("Préstamo no encontrado"));
 
-        if (prestamo.getEstado() != EstadoPrestamo.ACTIVO) {
-            throw new IllegalStateException("El préstamo no está activo");
+        if (prestamo.getEstado() == EstadoPrestamo.DEVUELTO) {
+            throw new IllegalStateException("El préstamo ya fue devuelto");
         }
 
         prestamo.marcarComoDevuelto();
@@ -141,13 +144,24 @@ public class PrestamoService {
         return updated;
     }
 
+    /**
+     * Marca como VENCIDO cada préstamo activo cuya fecha de devolución ya pasó y avisa a
+     * quienes gestionan el item. Como el préstamo deja de estar ACTIVO, cada uno se avisa
+     * una sola vez.
+     *
+     * @return los préstamos que se marcaron
+     */
     @Transactional
-    public void actualizarPrestamosVencidos() {
+    public List<Prestamo> procesarPrestamosVencidos() {
         List<Prestamo> vencidos = findVencidos();
         for (Prestamo prestamo : vencidos) {
             prestamo.setEstado(EstadoPrestamo.VENCIDO);
             prestamoRepository.save(prestamo);
+            for (Usuario gestor : permisos.gestoresDeItem(prestamo.getItem())) {
+                notificationService.notificarItemVencido(prestamo, gestor);
+            }
         }
+        return vencidos;
     }
 
     public Prestamo save(Prestamo prestamo) {

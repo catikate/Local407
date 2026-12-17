@@ -261,7 +261,7 @@ const Prestamos = () => {
                 <div>{getEstadoBadge(prestamo.estado)}</div>
 
                 <div className="flex gap-2 justify-end">
-                  {prestamo.estado === 'ACTIVO' && prestamo.prestadoPor?.id === user.id && (
+                  {prestamo.estado !== 'DEVUELTO' && prestamo.prestadoPor?.id === user.id && (
                     <Button
                       size="sm"
                       variant="primary"
@@ -324,7 +324,7 @@ const Prestamos = () => {
 
                 {(prestamo.prestadoPor?.id === user.id) && (
                   <div className="flex gap-2 pt-2 border-t border-border">
-                    {prestamo.estado === 'ACTIVO' && (
+                    {prestamo.estado !== 'DEVUELTO' && (
                       <Button
                         size="sm"
                         variant="primary"
