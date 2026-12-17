@@ -130,6 +130,9 @@ The space admin and other space members cannot edit or delete someone else's ite
 | Edit, return, delete | Loan manager. The borrower cannot |
 | Mark overdue loans | Changes only loans the caller is a party to |
 
+Every day at 10:00 the backend marks active loans past their return date as overdue and
+notifies the item's managers once. An overdue loan still counts as lent and can be returned.
+
 Editing changes only the expected return date, status and notes. The borrower and the
 destination space of a new loan can be any existing ones.
 

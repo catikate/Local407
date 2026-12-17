@@ -317,13 +317,12 @@ public class NotificacionService {
     /**
      * Notificar item vencido
      */
-    public void notificarItemVencido(Prestamo prestamo) {
-        Usuario propietario = prestamo.getItem().getPropietarioUsuario();
-        if (propietario == null) return;
+    public void notificarItemVencido(Prestamo prestamo, Usuario destinatario) {
+        if (destinatario == null) return;
 
         try {
             crearNotificacion(
-                propietario,
+                destinatario,
                 TipoNotificacion.ITEM_OVERDUE,
                 "⚠️ Item No Devuelto",
                 String.format("El item '%s' prestado a %s NO ha sido devuelto",
@@ -336,7 +335,7 @@ public class NotificacionService {
             );
 
             // Enviar email específico
-            emailService.enviarNotificacionItemVencido(propietario, prestamo);
+            emailService.enviarNotificacionItemVencido(destinatario, prestamo);
 
         } catch (Exception e) {
             log.error("Error notificando item vencido: {}", e.getMessage());

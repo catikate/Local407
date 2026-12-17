@@ -173,8 +173,8 @@ public class Prestamo {
     // Helper methods
 
     public boolean isVencido() {
-        return estado == EstadoPrestamo.ACTIVO &&
-               LocalDateTime.now().isAfter(fechaDevolucionEsperada);
+        return estado == EstadoPrestamo.VENCIDO ||
+               (estado == EstadoPrestamo.ACTIVO && LocalDateTime.now().isAfter(fechaDevolucionEsperada));
     }
 
     public boolean esPrestamoDiferrenteLocal() {

@@ -17,7 +17,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 | Persistence | Spring Data JPA + Hibernate + MySQL 9.5 (H2 for tests) |
 | Notifications | Spring Mail — HTML email templates |
 | Frontend | React 19 + Vite + Tailwind CSS + Material UI |
-| Testing | JUnit 5 + Mockito (197 backend tests), Vitest + Testing Library (62 frontend tests) |
+| Testing | JUnit 5 + Mockito (224 backend tests), Vitest + Testing Library (64 frontend tests) |
 | CI/CD | GitHub Actions + Docker Compose |
 | Infrastructure | Gradle + Docker Compose (backend, frontend with nginx, MySQL, phpMyAdmin) |
 
@@ -29,7 +29,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 
 **Approval workflow for full-day rehearsals.** Full-day rehearsals go through a state machine: pending → approved/rejected, decided by the other members of the space. All other bookings are confirmed automatically. Every new booking is first checked for time conflicts: rehearsals against the space, band shows against the band, and personal shows against the person.
 
-**Scheduled tasks for overdue detection.** A Spring `@Scheduled` component runs periodically to detect overdue equipment loans and trigger notifications. No manual intervention required.
+**Scheduled tasks for overdue detection.** A Spring `@Scheduled` job runs every day at 10:00, marks loans past their return date as overdue and notifies the people who manage the item once: its owner, or the members of the band that owns it. No manual intervention required. An overdue loan can still be returned.
 
 ## Features
 
@@ -39,7 +39,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 - 🎸 **Band management** — Create bands in your space and manage their members
 - 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
 - 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
-- ✅ **Tested** — 197 backend tests (services, controllers, security, bookings, demo data) and 62 frontend tests
+- ✅ **Tested** — 224 backend tests (services, controllers, security, bookings, loans, demo data) and 64 frontend tests
 
 ## Security
 
@@ -54,11 +54,11 @@ A **space** (*local* in the code) is a rehearsal room. Its **admin** is the memb
 
 | Resource | Who can see it | Who can change it |
 |---|---|---|
-| User accounts | Any logged-in user | The account owner |
+| User accounts | Yourself and the people who share a space with you | The account owner |
 | Spaces | Any logged-in user | The admin. Any user can create one |
-| Space members | Any logged-in user, through space responses (a [known gap](docs/PERMISSIONS.md#known-gaps)) | The admin adds and removes; members can leave |
+| Space members | Members of the space. Others see the space without its members or the admin's email | The admin adds and removes; members can leave |
 | Invitations | Sender and recipient; the space admin | The admin sends; the recipient answers once; sender or admin deletes |
-| Bands | Any logged-in user | Band members and the space admin. Space members create them |
+| Bands | Any logged-in user; members only for people in the band's space | Band members and the space admin. Space members create them |
 | Equipment | Its managers and members of its spaces | Its managers: the owner, or any member of the owning band |
 | Loans | The lender, the borrower (user or band) and the item's managers | The lender and the item's managers. The borrower cannot |
 | Bookings | The creator, members of the space and of the band | The creator edits and cancels while a member of the space; the admin can also cancel |
@@ -267,9 +267,9 @@ Compared with the version before the security update:
 ## Testing
 
 ```bash
-./gradlew test                       # Run all 197 backend tests
+./gradlew test                       # Run all 224 backend tests
 ./gradlew test --tests JwtUtilTest   # Run specific test class
-cd frontend && npx vitest run        # Run the 62 frontend tests
+cd frontend && npx vitest run        # Run the 64 frontend tests
 ```
 
 Backend tests cover:

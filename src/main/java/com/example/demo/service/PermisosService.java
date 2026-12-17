@@ -165,6 +165,24 @@ public class PermisosService {
         exigir(pertenencia(yo).gestiona(item));
     }
 
+    /**
+     * Quienes gestionan el item: su dueño, o los miembros de la banda dueña que están en el
+     * local de la banda. Las mismas personas que {@link #exigirGestionarItem} deja pasar.
+     */
+    public List<Usuario> gestoresDeItem(Item item) {
+        if (item.getPropietarioUsuario() != null) {
+            return List.of(item.getPropietarioUsuario());
+        }
+        if (item.getPropietarioBanda() != null) {
+            Long bandaId = item.getPropietarioBanda().getId();
+            return item.getPropietarioBanda().getMiembros().stream()
+                    .filter(m -> pertenencia(m.getId()).bandas().contains(bandaId))
+                    .toList();
+        }
+        // Datos antiguos: solo tienen el campo deprecated "usuario"
+        return item.getUsuario() != null ? List.of(item.getUsuario()) : List.of();
+    }
+
     // --- Préstamos ---
 
     public List<Prestamo> prestamosVisibles(Long yo, List<Prestamo> prestamos) {
