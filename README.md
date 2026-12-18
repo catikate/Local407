@@ -298,14 +298,6 @@ Backend tests cover:
 - **Database update** (1 test) — The direct membership scripts, on H2
 - **Application startup** (1 test) — The Spring context loads
 
-## What I Learned
-
-- Designing a relational schema with complex relationships (Users ↔ Bands ↔ Bookings ↔ Loans)
-- Implementing JWT authentication with my own Spring Security filter and the `jjwt` library
-- Building a full notification system with email integration (Spring Mail + HTML templates)
-- Writing meaningful tests that catch real bugs
-- Setting up CI/CD that actually runs on every push
-
 ---
 
 Built by [Catalina Viscoitaliano](https://github.com/catikate) — Software engineer based in Barcelona.
