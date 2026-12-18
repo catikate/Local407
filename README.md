@@ -298,6 +298,10 @@ Backend tests cover:
 - **Database update** (1 test) — The direct membership scripts, on H2
 - **Application startup** (1 test) — The Spring context loads
 
+## License
+
+Released under the [MIT License](LICENSE).
+
 ---
 
 Built by [Catalina Viscoitaliano](https://github.com/catikate) — Software engineer based in Barcelona.
