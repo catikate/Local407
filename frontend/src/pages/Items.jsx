@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import itemService from '../services/itemService';
+import prestamoService from '../services/prestamoService';
+import { nombrePrestador, tieneElItem } from '../utils/prestamos';
 import { Button, Card, Badge } from '../components/ui';
 import ItemForm from '../components/items/ItemForm';
 import ItemDetailModal from '../components/items/ItemDetailModal';
@@ -13,7 +15,8 @@ const Items = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('TODOS'); // TODOS, DISPONIBLE, PRESTADO
+  const [debo, setDebo] = useState([]); // préstamos de items ajenos que aún tengo que devolver
+  const [filter, setFilter] = useState('TODOS'); // TODOS, DISPONIBLE, PRESTADO, DEBO
   const [openItemForm, setOpenItemForm] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const [detailItem, setDetailItem] = useState(null);
@@ -34,10 +37,24 @@ const Items = () => {
       setItems(data || []);
     } catch (error) {
       console.error('Error loading items:', error);
+    }
+
+    // Lo prestado a mí es opcional: si falla, el equipamiento propio se muestra igual
+    try {
+      const prestamos = await prestamoService.getAll();
+      setDebo((prestamos || []).filter(p => tieneElItem(p, user.id)));
+    } catch (error) {
+      console.error('Error loading borrowed items:', error);
+      setDebo([]);
     } finally {
       setLoading(false);
     }
   };
+
+  const formatFecha = (fecha) =>
+    fecha
+      ? new Date(fecha).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+      : 'N/A';
 
   const showSuccess = (message) => {
     setSuccess(message);
@@ -125,7 +142,7 @@ const Items = () => {
       )}
 
       {/* Filtros */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         <Button
           variant={filter === 'TODOS' ? 'primary' : 'secondary'}
           size="sm"
@@ -147,10 +164,71 @@ const Items = () => {
         >
           Prestados ({items.filter(i => i.prestado).length})
         </Button>
+        <Button
+          variant={filter === 'DEBO' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setFilter('DEBO')}
+        >
+          Debo devolver ({debo.length})
+        </Button>
       </div>
 
+      {/* Items ajenos que tengo prestados */}
+      {filter === 'DEBO' && (debo.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {debo.map((prestamo) => (
+            <Card key={prestamo.id} hover>
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-text-primary truncate">
+                      {prestamo.item?.descripcion || 'Sin descripción'}
+                    </h3>
+                    {prestamo.item?.categoria && (
+                      <p className="text-sm text-text-muted capitalize">{prestamo.item.categoria}</p>
+                    )}
+                  </div>
+                  <Badge variant={prestamo.estado === 'VENCIDO' ? 'error' : 'accent'}>
+                    {prestamo.estado === 'VENCIDO'
+                      ? 'Vencido'
+                      : prestamo.prestadoAUsuario?.id === user.id
+                        ? 'Prestado a ti'
+                        : `Prestado a ${prestamo.prestadoABanda?.nombre}`}
+                  </Badge>
+                </div>
+
+                <div className="text-sm text-text-secondary p-2 bg-warning/5 rounded border border-warning/20 space-y-1">
+                  <p>Devolver a: <span className="font-medium">{nombrePrestador(prestamo)}</span></p>
+                  <p>Antes del: <span className="font-medium">{formatFecha(prestamo.fechaDevolucionEsperada)}</span></p>
+                </div>
+
+                <div className="flex gap-2 pt-2 border-t border-border">
+                  <Button size="sm" variant="secondary" fullWidth onClick={() => navigate('/prestamos')}>
+                    Ver préstamo
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-16 px-4">
+          <div className="flex justify-center mb-4">
+            <div className="p-4 bg-accent/10 rounded-full">
+              <Package className="w-12 h-12 text-accent" />
+            </div>
+          </div>
+          <h3 className="text-xl font-semibold text-text-primary mb-2">
+            No tienes nada pendiente de devolver
+          </h3>
+          <p className="text-text-secondary">
+            Aquí aparecerán los items de otras personas que te hayan prestado
+          </p>
+        </div>
+      ))}
+
       {/* Grid de items */}
-      {filteredItems.length > 0 ? (
+      {filter !== 'DEBO' && (filteredItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredItems.map((item) => (
             <Card key={item.id} hover>
@@ -238,7 +316,7 @@ const Items = () => {
             Añadir Item
           </Button>
         </div>
-      )}
+      ))}
 
       <ItemForm
         open={openItemForm}

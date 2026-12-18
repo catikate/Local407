@@ -17,7 +17,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 | Persistence | Spring Data JPA + Hibernate + MySQL 9.5 (H2 for tests) |
 | Notifications | Spring Mail — HTML email templates |
 | Frontend | React 19 + Vite + Tailwind CSS + Material UI |
-| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (81 frontend tests) |
+| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (90 frontend tests) |
 | CI/CD | GitHub Actions + Docker Compose |
 | Infrastructure | Gradle + Docker Compose (backend, frontend with nginx, MySQL, phpMyAdmin) |
 
@@ -39,7 +39,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 - 🎸 **Band management** — Create bands in your space and manage their members
 - 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
 - 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
-- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 81 frontend tests
+- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 90 frontend tests
 
 ## Security
 
@@ -270,7 +270,7 @@ Compared with the version before the security update:
 ```bash
 ./gradlew test                       # Run all 249 backend tests
 ./gradlew test --tests JwtUtilTest   # Run specific test class
-cd frontend && npx vitest run        # Run the 81 frontend tests
+cd frontend && npx vitest run        # Run the 90 frontend tests
 ```
 
 Backend tests cover:

@@ -4,15 +4,12 @@ import prestamoService from '../services/prestamoService';
 import { Button, Card, Badge } from '../components/ui';
 import { Plus, ArrowRight, CheckCircle, Trash2, Package, RefreshCw, Send } from 'lucide-react';
 import PrestamoForm from '../components/prestamos/PrestamoForm';
+import { nombrePrestador, tieneElItem } from '../utils/prestamos';
 
 // Table layout from xl up (below that each loan is a card). The actions column is fixed so the
 // two buttons never cover the status badge.
 const TABLE_GRID =
   'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
-
-// Quien presta el item; el servidor siempre lo incluye, así quien lo recibe sabe a quién devolverlo
-const nombrePrestador = (prestamo) =>
-  [prestamo.prestadoPor?.nombre, prestamo.prestadoPor?.apellido].filter(Boolean).join(' ') || 'N/A';
 
 const Prestamos = () => {
   const { user } = useAuth();
@@ -26,11 +23,7 @@ const Prestamos = () => {
   const [avisados, setAvisados] = useState([]);
 
   // Quien tiene el item (no quien lo presta) puede avisar de que ya lo ha devuelto
-  const puedeAvisarDevolucion = (prestamo) =>
-    prestamo.estado !== 'DEVUELTO' &&
-    prestamo.prestadoPor?.id !== user.id &&
-    (prestamo.prestadoAUsuario?.id === user.id ||
-      Boolean(prestamo.prestadoABanda?.miembros?.some(m => m.id === user.id)));
+  const puedeAvisarDevolucion = (prestamo) => tieneElItem(prestamo, user.id);
 
   useEffect(() => {
     if (user) {
