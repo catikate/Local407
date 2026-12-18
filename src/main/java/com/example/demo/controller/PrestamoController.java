@@ -45,7 +45,7 @@ public class PrestamoController {
         return prestamoService.findById(id)
                 .map(prestamo -> {
                     permisos.exigirVerPrestamo(yo.id(), prestamo);
-                    return ResponseEntity.ok(prestamo);
+                    return ResponseEntity.ok(permisos.marcarGestionable(yo.id(), prestamo));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }

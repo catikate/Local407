@@ -1,6 +1,7 @@
 package com.example.demo.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -57,6 +58,14 @@ public class Prestamo {
 
     @Column(length = 500)
     private String notas;
+
+    /**
+     * Solo para la respuesta: si quien pregunta puede devolver o borrar este préstamo (lo
+     * prestó él o gestiona el item). No se guarda, y se ignora si llega en una petición.
+     */
+    @Transient
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private boolean puedeGestionar;
 
     public Prestamo() {
         this.fechaPrestamo = LocalDateTime.now();
@@ -168,6 +177,14 @@ public class Prestamo {
 
     public void setNotas(String notas) {
         this.notas = notas;
+    }
+
+    public boolean isPuedeGestionar() {
+        return puedeGestionar;
+    }
+
+    public void setPuedeGestionar(boolean puedeGestionar) {
+        this.puedeGestionar = puedeGestionar;
     }
 
     // Helper methods

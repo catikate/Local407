@@ -141,6 +141,9 @@ The space admin and other space members cannot edit or delete someone else's ite
 
 Every day at 10:00 the backend marks active loans past their return date as overdue and
 notifies the item's managers once. An overdue loan still counts as lent and can be returned.
+Each loan in a response carries `puedeGestionar`: whether the caller can return or delete it (they
+lent it, or they manage the item). The loans page shows the return and delete buttons from that
+flag, so a member of the band that owns the item can act on an overdue loan someone else made.
 
 Editing changes only the expected return date, status and notes. The borrower and the
 destination space of a new loan can be any existing ones.
