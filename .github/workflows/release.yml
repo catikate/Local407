@@ -50,25 +50,38 @@ jobs:
     runs-on: ubuntu-latest
     needs: create-release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    env:
+      # Secrets cannot be used in `if:` directly, so expose whether they are set.
+      # Without Docker Hub secrets the steps below are skipped instead of failing the run.
+      DOCKER_ENABLED: ${{ secrets.DOCKER_USERNAME != '' && secrets.DOCKER_PASSWORD != '' }}
 
     steps:
+      - name: Skip notice
+        if: env.DOCKER_ENABLED != 'true'
+        run: echo "DOCKER_USERNAME / DOCKER_PASSWORD are not set, skipping the Docker Hub push."
+
       - name: Checkout code
+        if: env.DOCKER_ENABLED == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
+        if: env.DOCKER_ENABLED == 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Login to Docker Hub
+        if: env.DOCKER_ENABLED == 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Extract version from tag
+        if: env.DOCKER_ENABLED == 'true'
         id: get_version
         run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
 
       - name: Build and push Docker image
+        if: env.DOCKER_ENABLED == 'true'
         uses: docker/build-push-action@v5
         with:
           context: .
