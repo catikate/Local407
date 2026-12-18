@@ -24,6 +24,7 @@ const prestamoDelBajo = (overrides) => ({
   fechaPrestamo: '2026-12-18T10:00:00',
   fechaDevolucionEsperada: '2026-12-25T10:00:00',
   estado: 'ACTIVO',
+  puedeGestionar: false, // the server sets it to true for the lender and the item's managers
   ...overrides,
 });
 
@@ -55,7 +56,7 @@ describe('Prestamos: avisar de la devolución', () => {
   });
 
   it('quien lo presta ve Devolver y no el aviso', async () => {
-    prestamoService.getAll.mockResolvedValue([prestamoDelBajo()]);
+    prestamoService.getAll.mockResolvedValue([prestamoDelBajo({ puedeGestionar: true })]);
     renderPrestamos(carla);
 
     await screen.findAllByText('Bajo Fender Precision');
