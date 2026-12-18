@@ -8,7 +8,11 @@ import PrestamoForm from '../components/prestamos/PrestamoForm';
 // Table layout from xl up (below that each loan is a card). The actions column is fixed so the
 // two buttons never cover the status badge.
 const TABLE_GRID =
-  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
+  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
+
+// Quien presta el item; el servidor siempre lo incluye, así quien lo recibe sabe a quién devolverlo
+const nombrePrestador = (prestamo) =>
+  [prestamo.prestadoPor?.nombre, prestamo.prestadoPor?.apellido].filter(Boolean).join(' ') || 'N/A';
 
 const Prestamos = () => {
   const { user } = useAuth();
@@ -208,6 +212,7 @@ const Prestamos = () => {
           {/* Desktop Table Header */}
           <div className={`hidden xl:grid ${TABLE_GRID} gap-4 px-4 py-2 bg-secondary rounded-lg text-sm font-medium text-text-secondary`}>
             <div>Item</div>
+            <div>Prestado por</div>
             <div>Prestado a</div>
             <div>Origen → Destino</div>
             <div>Fecha Préstamo</div>
@@ -228,6 +233,10 @@ const Prestamos = () => {
                   {prestamo.item?.categoria && (
                     <p className="text-sm text-text-muted">{prestamo.item.categoria}</p>
                   )}
+                </div>
+
+                <div>
+                  <p className="text-text-primary">{nombrePrestador(prestamo)}</p>
                 </div>
 
                 <div>
@@ -299,6 +308,10 @@ const Prestamos = () => {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <p className="text-text-muted">Prestado por</p>
+                    <p className="text-text-primary">{nombrePrestador(prestamo)}</p>
+                  </div>
                   <div>
                     <p className="text-text-muted">Prestado a</p>
                     <p className="text-text-primary">
