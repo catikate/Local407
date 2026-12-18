@@ -17,7 +17,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 | Persistence | Spring Data JPA + Hibernate + MySQL 9.5 (H2 for tests) |
 | Notifications | Spring Mail — HTML email templates |
 | Frontend | React 19 + Vite + Tailwind CSS + Material UI |
-| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (90 frontend tests) |
+| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (97 frontend tests) |
 | CI/CD | GitHub Actions + Docker Compose |
 | Infrastructure | Gradle + Docker Compose (backend, frontend with nginx, MySQL, phpMyAdmin) |
 
@@ -39,7 +39,119 @@ REST API and web client for managing rehearsal space scheduling between multiple
 - 🎸 **Band management** — Create bands in your space and manage their members
 - 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
 - 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
-- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 90 frontend tests
+- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 97 frontend tests
+
+## Security
+
+- **Passwords** are stored as BCrypt hashes and never included in API responses. They are limited to 72 bytes, the most BCrypt accepts. Accounts created before hashing are converted the first time they log in successfully; until then their password stays in plain text in the database. An old password longer than 72 bytes stays that way until it is changed.
+- **Registration** goes only through `/api/auth/register`, which always creates a new account.
+- **Sensitive account changes** (email, password, deleting the account) need the current password. A wrong or missing one gets `403` and nothing changes.
+- **Tokens** last 10 hours. A missing or invalid token gets `401`; a valid one without permission gets `403`. Changing the password invalidates every earlier token, on all devices, so a stolen token stops working.
+- **JWT secret:** the backend does not start with one shorter than 32 characters, or with the public demo one outside the `demo` profile (see [Development setup](#development-setup)).
+
+### Who can do what
+
+A **space** (*local* in the code) is a rehearsal room. Its **admin** is the member who rents it: one per space, and there is no global administrator. People join a space when the admin invites them and they accept, or when the admin adds them. Being in a band never gives access to a space, and a band belongs to one space.
+
+| Resource | Who can see it | Who can change it |
+|---|---|---|
+| User accounts | Yourself and the people who share a space with you | The account owner |
+| Spaces | Any logged-in user | The admin. Any user can create one |
+| Space members | Members of the space. Others see the space without its members or the admin's email | The admin adds and removes; members can leave |
+| Invitations | Sender and recipient; the space admin | The admin sends; the recipient answers once; sender or admin deletes |
+| Bands | Any logged-in user; members only for people in the band's space | Band members and the space admin. Space members create them |
+| Equipment | Its managers and members of its spaces | Its managers: the owner, or any member of the owning band |
+| Loans | The lender, the borrower (user or band) and the item's managers | The lender and the item's managers. The borrower cannot |
+| Bookings | The creator, members of the space and of the band | The creator edits and cancels while a member of the space; the admin can also cancel |
+| Approvals | Whoever can see the booking | The member who was asked |
+| Notifications | The recipient | The recipient |
+
+Some rules depend on the current data, such as leaving a space or deleting it, and answer `409` with the reason. The full rules and the [known gaps](docs/PERMISSIONS.md#known-gaps) are in [docs/PERMISSIONS.md](docs/PERMISSIONS.md).
+
+## Run it in one command
+
+You only need [Docker](https://docs.docker.com/get-docker/) with Compose v2:
+
+```bash
+git clone https://github.com/catikate/Local407.git
+cd Local407
+docker compose up --build
+```
+
+The first build takes a few minutes. When everything is healthy:
+
+| Service | URL |
+|---------|-----|
+| App (React + nginx) | http://localhost:3000 |
+| API (Spring Boot) | http://localhost:8080/api |
+| phpMyAdmin | http://localhost:8081 |
+
+Log in with one of the [demo users](#demo-data) below. Stop with `docker compose down`; add `-v` to also delete the database and start from fresh demo data.
+
+The values in `compose.yaml` are demo-only defaults, so no `.env` is needed. To use your own database password, JWT secret or SMTP account, copy `.env.example` to `.env` and edit it.
+
+## Demo data
+
+With the `demo` Spring profile the backend creates sample data on startup. It is idempotent: if the demo users already exist, nothing is created again. `docker compose up` activates this profile by default. When running with `./gradlew bootRun`, use `SPRING_PROFILES_ACTIVE=demo`.
+
+| User | Email | Password | Role in the demo |
+|------|-------|----------|------------------|
+| Ana García | `ana@local407.demo` | `demo1234` | Admin of the local, lends an amplifier |
+| Bruno Martínez | `bruno@local407.demo` | `demo1234` | Member of both bands, owns tomorrow's rehearsal |
+| Carla López | `carla@local407.demo` | `demo1234` | Member of Cuerdas Sueltas, borrows the amplifier |
+
+It also creates 1 local (**Local 407**), 2 bands (**Los Reverb**, **Cuerdas Sueltas**), 6 items, 1 confirmed rehearsal (tomorrow, 18:00-20:00) and 1 active loan.
+
+> ⚠️ These credentials are public and for local demos only. To start with an empty database, set `SPRING_PROFILES_ACTIVE=` (empty) in `.env`, or do not use the `demo` profile. With Docker Compose you must then also set your own `JWT_SECRET` in `.env`: the default one is public and only accepted with the `demo` profile.
+
+## Screenshots
+
+Taken from the demo profile (`ana/bruno/carla@local407.demo`), so you can reproduce each screen locally.
+
+### Dashboard
+Upcoming rehearsals and notifications. Here Ana has just been told that Carla says she has returned the amp.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Calendar and reservations
+![Calendar](docs/screenshots/calendario.png)
+
+### Equipment
+What I own, whether it is lent and to whom. Lent items show who has them, even when they never left their space.
+
+![Equipment](docs/screenshots/items.png)
+
+The borrower's view: "Debo devolver" lists what I have borrowed, who to return it to and by when.
+
+![Equipment I have to return](docs/screenshots/items-debo.png)
+
+### Loans
+Carla borrowed the amp, so she gets "Ya lo he devuelto" to notify the lender. Only the lender (or an item manager) can close the loan with Devolver.
+
+![Loans](docs/screenshots/prestamos.png)
+
+### Mobile
+<img src="docs/screenshots/mobile.png" alt="Loans on mobile" width="320">
+
+## Architecture decisions
+
+**Layered architecture with clear separation.** Controllers handle HTTP, services own the business logic, repositories manage data access. This made the codebase easy to test — services are tested in isolation with mocked repositories.
+
+**Custom JWT authentication.** I wrote the JWT filter and token handling myself, using the `jjwt` library to sign and read tokens. This forced a real understanding of how stateless authentication works. The token carries the user ID, and every request checks that the account still exists. The API takes the acting user from the token, not from the request body.
+
+**Approval workflow for full-day rehearsals.** Full-day rehearsals go through a state machine: pending → approved/rejected, decided by the other members of the space. All other bookings are confirmed automatically. Every new booking is first checked for time conflicts: rehearsals against the space, band shows against the band, and personal shows against the person.
+
+**Scheduled tasks for overdue detection.** A Spring `@Scheduled` job runs every day at 10:00, marks loans past their return date as overdue and notifies the people who manage the item once: its owner, or the members of the band that owns it. No manual intervention required. An overdue loan can still be returned.
+
+## Features
+
+- 🔐 **Authentication and permissions** — JWT tokens, BCrypt password hashes, ownership and membership checks
+- 📅 **Smart booking** — Reservation system with approval workflows and calendar view
+- 🏠 **Spaces** — The admin invites and removes members, and can transfer the role
+- 🎸 **Band management** — Create bands in your space and manage their members
+- 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
+- 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
+- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 97 frontend tests
 
 ## Security
 
@@ -270,7 +382,7 @@ Compared with the version before the security update:
 ```bash
 ./gradlew test                       # Run all 249 backend tests
 ./gradlew test --tests JwtUtilTest   # Run specific test class
-cd frontend && npx vitest run        # Run the 90 frontend tests
+cd frontend && npx vitest run        # Run the 97 frontend tests
 ```
 
 Backend tests cover:
