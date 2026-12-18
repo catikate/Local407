@@ -17,7 +17,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 | Persistence | Spring Data JPA + Hibernate + MySQL 9.5 (H2 for tests) |
 | Notifications | Spring Mail — HTML email templates |
 | Frontend | React 19 + Vite + Tailwind CSS + Material UI |
-| Testing | JUnit 5 + Mockito (230 backend tests), Vitest + Testing Library (72 frontend tests) |
+| Testing | JUnit 5 + Mockito (247 backend tests), Vitest + Testing Library (72 frontend tests) |
 | CI/CD | GitHub Actions + Docker Compose |
 | Infrastructure | Gradle + Docker Compose (backend, frontend with nginx, MySQL, phpMyAdmin) |
 
@@ -39,13 +39,14 @@ REST API and web client for managing rehearsal space scheduling between multiple
 - 🎸 **Band management** — Create bands in your space and manage their members
 - 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
 - 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
-- ✅ **Tested** — 230 backend tests (services, controllers, security, bookings, loans, demo data) and 72 frontend tests
+- ✅ **Tested** — 247 backend tests (services, controllers, security, bookings, loans, demo data) and 72 frontend tests
 
 ## Security
 
 - **Passwords** are stored as BCrypt hashes and never included in API responses. They are limited to 72 bytes, the most BCrypt accepts. Accounts created before hashing are converted the first time they log in successfully; until then their password stays in plain text in the database. An old password longer than 72 bytes stays that way until it is changed.
 - **Registration** goes only through `/api/auth/register`, which always creates a new account.
-- **Tokens** last 10 hours. A missing or invalid token gets `401`; a valid one without permission gets `403`.
+- **Sensitive account changes** (email, password, deleting the account) need the current password. A wrong or missing one gets `403` and nothing changes.
+- **Tokens** last 10 hours. A missing or invalid token gets `401`; a valid one without permission gets `403`. Changing the password invalidates every earlier token, on all devices, so a stolen token stops working.
 - **JWT secret:** the backend does not start with one shorter than 32 characters, or with the public demo one outside the `demo` profile (see [Development setup](#development-setup)).
 
 ### Who can do what
@@ -267,15 +268,15 @@ Compared with the version before the security update:
 ## Testing
 
 ```bash
-./gradlew test                       # Run all 230 backend tests
+./gradlew test                       # Run all 247 backend tests
 ./gradlew test --tests JwtUtilTest   # Run specific test class
 cd frontend && npx vitest run        # Run the 72 frontend tests
 ```
 
 Backend tests cover:
-- **Services** (66 tests) — Business logic with mocked repositories
+- **Services** (81 tests) — Business logic with mocked repositories
 - **Controllers** (27 tests) — Auth and reservations
-- **Security** (88 tests) — Passwords, registration, account ownership, permissions, space admin rules, JWT and startup secret checks
+- **Security** (123 tests) — Passwords, registration, account ownership, permissions, space admin rules, JWT and startup secret checks
 - **Bookings over HTTP** (7 tests) — Booking lists and bookings without a band
 - **Demo data** (7 tests) — Seeder contents and profile, idempotency and login with the demo users
 - **Database update** (1 test) — The direct membership scripts, on H2

@@ -79,7 +79,7 @@ class PasswordSecurityTest extends HttpSecurityTestBase {
 
         HttpResponse<String> response = send("PUT", "/api/usuarios/" + user.id(), Map.of(
                 "nombre", "Test", "apellido", "User", "email", user.email(),
-                "contrasenia", "new-password"), user.token());
+                "contrasenia", "new-password", "contraseniaActual", user.password()), user.token());
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(stored(user.id()).getContrasenia()).startsWith("$2");
