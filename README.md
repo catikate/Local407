@@ -4,6 +4,10 @@
 
 REST API and web client for managing rehearsal space scheduling between multiple bands.
 
+![Demo: Carla returns Ana's amp, Ana confirms the return](docs/screenshots/loans-flow.gif)
+
+*Lending and returning equipment (24 s): the borrower notifies, the lender confirms.*
+
 ## The problem
 
 4 bands sharing 1 rehearsal space. Constant scheduling conflicts, double bookings, frustrated musicians. Built this to solve it.
