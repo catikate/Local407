@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -6,6 +7,7 @@ import {
   CardContent,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   ListItemAvatar,
   Avatar,
@@ -25,7 +27,15 @@ import {
 } from '@mui/icons-material';
 import notificationService from '../services/notificationService';
 
+// Where a notification's link leads. The backend links to a single record ("/prestamos/3"),
+// but the app has one page per kind of record, so go to that page. Anything else stays put.
+const destinoDe = (actionUrl) => {
+  const match = /^\/(prestamos|reservas|bandas)(\/|$)/.exec(actionUrl || '');
+  return match ? `/${match[1]}` : null;
+};
+
 function Notifications() {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,6 +68,14 @@ function Notifications() {
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
+  };
+
+  const handleOpen = async (notification) => {
+    if (!notification.isRead) {
+      await handleMarkAsRead(notification.id);
+    }
+    const destino = destinoDe(notification.actionUrl);
+    if (destino) navigate(destino);
   };
 
   const handleMarkAllAsRead = async () => {
@@ -174,12 +192,12 @@ function Notifications() {
             {notifications.map((notification, index) => (
               <Box key={notification.id}>
                 <ListItem
+                  disablePadding
                   sx={{
                     bgcolor: notification.isRead ? 'background.paper' : 'action.hover',
                     '&:hover': {
                       bgcolor: 'action.selected'
-                    },
-                    py: 2
+                    }
                   }}
                   secondaryAction={
                     <Box sx={{ display: 'flex', gap: 1 }}>
@@ -202,6 +220,10 @@ function Notifications() {
                     </Box>
                   }
                 >
+                  <ListItemButton
+                    onClick={() => handleOpen(notification)}
+                    sx={{ py: 2, pr: 14 }}
+                  >
                   <ListItemAvatar>
                     <Avatar sx={{ bgcolor: getPriorityColor(notification.priority) + '.main' }}>
                       {getNotificationIcon(notification.type)}
@@ -232,6 +254,7 @@ function Notifications() {
                       )}
                     </Box>
                   )}
+                  </ListItemButton>
                 </ListItem>
                 {index < notifications.length - 1 && <Divider />}
               </Box>
