@@ -16,6 +16,7 @@ const Items = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [debo, setDebo] = useState([]); // préstamos de items ajenos que aún tengo que devolver
+  const [activos, setActivos] = useState([]); // préstamos sin devolver en los que participo
   const [filter, setFilter] = useState('TODOS'); // TODOS, DISPONIBLE, PRESTADO, DEBO
   const [openItemForm, setOpenItemForm] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
@@ -43,9 +44,11 @@ const Items = () => {
     try {
       const prestamos = await prestamoService.getAll();
       setDebo((prestamos || []).filter(p => tieneElItem(p, user.id)));
+      setActivos((prestamos || []).filter(p => p.estado !== 'DEVUELTO'));
     } catch (error) {
       console.error('Error loading borrowed items:', error);
       setDebo([]);
+      setActivos([]);
     } finally {
       setLoading(false);
     }
@@ -55,6 +58,15 @@ const Items = () => {
     fecha
       ? new Date(fecha).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
       : 'N/A';
+
+  // Un item está prestado si tiene un préstamo sin devolver, aunque siga en su local: el campo
+  // `prestado` del servidor solo dice que está en un local distinto al de origen
+  const prestamoActivo = (item) => activos.find(p => p.item?.id === item.id);
+  const estaPrestado = (item) => Boolean(item.prestado) || Boolean(prestamoActivo(item));
+  const receptorDe = (prestamo) =>
+    prestamo.prestadoAUsuario
+      ? [prestamo.prestadoAUsuario.nombre, prestamo.prestadoAUsuario.apellido].filter(Boolean).join(' ')
+      : prestamo.prestadoABanda?.nombre;
 
   const showSuccess = (message) => {
     setSuccess(message);
@@ -89,10 +101,10 @@ const Items = () => {
   const getFilteredItems = () => {
     if (filter === 'TODOS') return items;
     if (filter === 'DISPONIBLE') {
-      return items.filter(item => !item.prestado);
+      return items.filter(item => !estaPrestado(item));
     }
     if (filter === 'PRESTADO') {
-      return items.filter(item => item.prestado);
+      return items.filter(item => estaPrestado(item));
     }
     return items;
   };
@@ -155,14 +167,14 @@ const Items = () => {
           size="sm"
           onClick={() => setFilter('DISPONIBLE')}
         >
-          Disponibles ({items.filter(i => !i.prestado).length})
+          Disponibles ({items.filter(i => !estaPrestado(i)).length})
         </Button>
         <Button
           variant={filter === 'PRESTADO' ? 'primary' : 'secondary'}
           size="sm"
           onClick={() => setFilter('PRESTADO')}
         >
-          Prestados ({items.filter(i => i.prestado).length})
+          Prestados ({items.filter(i => estaPrestado(i)).length})
         </Button>
         <Button
           variant={filter === 'DEBO' ? 'primary' : 'secondary'}
@@ -245,8 +257,8 @@ const Items = () => {
                       </p>
                     )}
                   </div>
-                  <Badge variant={item.prestado ? 'warning' : 'success'}>
-                    {item.prestado ? 'Prestado' : 'Disponible'}
+                  <Badge variant={estaPrestado(item) ? 'warning' : 'success'}>
+                    {estaPrestado(item) ? 'Prestado' : 'Disponible'}
                   </Badge>
                 </div>
 
@@ -258,9 +270,9 @@ const Items = () => {
                 )}
 
                 {/* Información de préstamo si está prestado */}
-                {item.prestado && item.prestadoA && (
+                {prestamoActivo(item) && receptorDe(prestamoActivo(item)) && (
                   <div className="text-sm text-text-secondary p-2 bg-warning/5 rounded border border-warning/20">
-                    Prestado a: <span className="font-medium">{item.prestadoA}</span>
+                    Prestado a: <span className="font-medium">{receptorDe(prestamoActivo(item))}</span>
                   </div>
                 )}
 
@@ -270,19 +282,19 @@ const Items = () => {
                     size="sm"
                     variant="secondary"
                     fullWidth
-                    onClick={() => setDetailItem(item)}
+                    onClick={() => setDetailItem({ ...item, prestado: estaPrestado(item) })}
                   >
                     Ver
                   </Button>
                   <Button
                     size="sm"
-                    variant={item.prestado ? 'ghost' : 'primary'}
+                    variant={estaPrestado(item) ? 'ghost' : 'primary'}
                     fullWidth
                     onClick={() =>
-                      item.prestado ? navigate('/prestamos') : setPrestamoItemId(item.id)
+                      estaPrestado(item) ? navigate('/prestamos') : setPrestamoItemId(item.id)
                     }
                   >
-                    {item.prestado ? 'Devolver' : 'Prestar'}
+                    {estaPrestado(item) ? 'Devolver' : 'Prestar'}
                   </Button>
                 </div>
               </div>
