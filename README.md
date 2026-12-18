@@ -17,7 +17,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 | Persistence | Spring Data JPA + Hibernate + MySQL 9.5 (H2 for tests) |
 | Notifications | Spring Mail — HTML email templates |
 | Frontend | React 19 + Vite + Tailwind CSS + Material UI |
-| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (90 frontend tests) |
+| Testing | JUnit 5 + Mockito (249 backend tests), Vitest + Testing Library (97 frontend tests) |
 | CI/CD | GitHub Actions + Docker Compose |
 | Infrastructure | Gradle + Docker Compose (backend, frontend with nginx, MySQL, phpMyAdmin) |
 
@@ -39,7 +39,7 @@ REST API and web client for managing rehearsal space scheduling between multiple
 - 🎸 **Band management** — Create bands in your space and manage their members
 - 🎹 **Equipment loans** — Lend gear between users and bands, with overdue detection
 - 🔔 **Notifications** — In-app + email alerts for bookings, loans, invitations, and reminders
-- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 90 frontend tests
+- ✅ **Tested** — 249 backend tests (services, controllers, security, bookings, loans, demo data) and 97 frontend tests
 
 ## Security
 
@@ -106,16 +106,32 @@ It also creates 1 local (**Local 407**), 2 bands (**Los Reverb**, **Cuerdas Suel
 
 ## Screenshots
 
-<!-- Replace each placeholder with the real image: save it in docs/screenshots/ and use
-     ![Dashboard](docs/screenshots/dashboard.png) -->
+Taken from the demo profile (`ana/bruno/carla@local407.demo`), so you can reproduce each screen locally.
 
-| Screen | File |
-|--------|------|
-| Dashboard | _pending_ `docs/screenshots/dashboard.png` |
-| Calendar and reservations | _pending_ `docs/screenshots/calendario.png` |
-| Equipment (items) | _pending_ `docs/screenshots/items.png` |
-| Loans | _pending_ `docs/screenshots/prestamos.png` |
-| Mobile view | _pending_ `docs/screenshots/mobile.png` |
+### Dashboard
+Upcoming rehearsals and notifications. Here Ana has just been told that Carla says she has returned the amp.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Calendar and reservations
+![Calendar](docs/screenshots/calendario.png)
+
+### Equipment
+What I own, whether it is lent and to whom. Lent items show who has them, even when they never left their space.
+
+![Equipment](docs/screenshots/items.png)
+
+The borrower's view: "Debo devolver" lists what I have borrowed, who to return it to and by when.
+
+![Equipment I have to return](docs/screenshots/items-debo.png)
+
+### Loans
+Carla borrowed the amp, so she gets "Ya lo he devuelto" to notify the lender. Only the lender (or an item manager) can close the loan with Devolver.
+
+![Loans](docs/screenshots/prestamos.png)
+
+### Mobile
+<img src="docs/screenshots/mobile.png" alt="Loans on mobile" width="320">
 
 ## Architecture
 
@@ -270,7 +286,7 @@ Compared with the version before the security update:
 ```bash
 ./gradlew test                       # Run all 249 backend tests
 ./gradlew test --tests JwtUtilTest   # Run specific test class
-cd frontend && npx vitest run        # Run the 90 frontend tests
+cd frontend && npx vitest run        # Run the 97 frontend tests
 ```
 
 Backend tests cover:

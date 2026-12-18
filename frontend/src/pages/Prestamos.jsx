@@ -9,7 +9,23 @@ import { nombrePrestador, tieneElItem } from '../utils/prestamos';
 // Table layout from xl up (below that each loan is a card). The actions column is fixed so the
 // two buttons never cover the status badge.
 const TABLE_GRID =
-  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
+  'xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_5.5rem_14rem]';
+
+// Origen → destino. Si el item no sale de su local basta con el nombre, que es lo habitual
+const Trayecto = ({ prestamo }) => {
+  const origen = prestamo.localOrigen?.nombre || 'N/A';
+  const destino = prestamo.localDestino?.nombre || 'N/A';
+  if (origen === destino) {
+    return <span className="truncate">{origen}</span>;
+  }
+  return (
+    <>
+      <span className="truncate">{origen}</span>
+      <ArrowRight className="w-4 h-4 text-text-muted flex-shrink-0" />
+      <span className="truncate">{destino}</span>
+    </>
+  );
+};
 
 const Prestamos = () => {
   const { user } = useAuth();
@@ -183,9 +199,9 @@ const Prestamos = () => {
   return (
     <div className="p-6 max-w-7xl mx-auto animate-fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-text-primary mb-2">Gestión de Préstamos</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-text-primary mb-2">Gestión de Préstamos</h1>
           <p className="text-text-secondary">
             Administra los préstamos de tu equipamiento
           </p>
@@ -228,7 +244,7 @@ const Prestamos = () => {
       )}
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+      <div className="flex flex-wrap gap-2 mb-6">
         {tabs.map((t) => (
           <Button
             key={t.id}
@@ -262,7 +278,7 @@ const Prestamos = () => {
               {/* Desktop View */}
               <div className={`hidden xl:grid ${TABLE_GRID} gap-4 items-center`}>
                 <div>
-                  <p className="font-semibold text-text-primary truncate">
+                  <p className="font-semibold text-text-primary break-words">
                     {prestamo.item?.descripcion || 'N/A'}
                   </p>
                   {prestamo.item?.categoria && (
@@ -287,9 +303,7 @@ const Prestamos = () => {
                 </div>
 
                 <div className="flex items-center gap-2 text-sm text-text-secondary">
-                  <span className="truncate">{prestamo.localOrigen?.nombre || 'N/A'}</span>
-                  <ArrowRight className="w-4 h-4 text-text-muted flex-shrink-0" />
-                  <span className="truncate">{prestamo.localDestino?.nombre || 'N/A'}</span>
+                  <Trayecto prestamo={prestamo} />
                 </div>
 
                 <div className="text-sm text-text-secondary">
@@ -364,9 +378,7 @@ const Prestamos = () => {
                 </div>
 
                 <div className="flex items-center gap-2 text-sm text-text-secondary p-2 bg-secondary rounded">
-                  <span className="truncate">{prestamo.localOrigen?.nombre || 'N/A'}</span>
-                  <ArrowRight className="w-4 h-4 text-text-muted flex-shrink-0" />
-                  <span className="truncate">{prestamo.localDestino?.nombre || 'N/A'}</span>
+                  <Trayecto prestamo={prestamo} />
                 </div>
 
                 {puedeAvisarDevolucion(prestamo) && (
