@@ -1,5 +1,6 @@
 package com.example.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
@@ -28,6 +29,12 @@ public class Usuario {
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(nullable = false)
     private String contrasenia;
+
+    // Sube con cada cambio de contraseña: los tokens emitidos con una versión anterior dejan de valer.
+    // Nunca sale en las respuestas. Las cuentas existentes empiezan en 0, como sus tokens
+    @JsonIgnore
+    @Column(name = "token_version", nullable = false, columnDefinition = "integer not null default 0")
+    private int tokenVersion = 0;
 
     // Sin cascade: borrar una cuenta nunca puede borrar un local
     @OneToMany(mappedBy = "admin")
@@ -61,6 +68,14 @@ public class Usuario {
 
     public Long getId() {
         return id;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 
     public void setId(Long id) {

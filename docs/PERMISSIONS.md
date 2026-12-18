@@ -48,6 +48,13 @@ are still linked to the account. Deleting it also deletes the person's own items
 
 Users are created only through `/api/auth/register`.
 
+**Sessions.** Every account has a `token_version` (never sent to clients), and every token carries
+the version it was issued with. Changing the password raises the version, so all earlier
+tokens, on every device and including the one that made the change, stop working (`401`) and
+the person logs in again. Changing the name or email does not. Tokens issued before versions
+existed count as version 0, so deploying this logs nobody out. Tokens still expire after 10 hours.
+Databases need one new column: see the [update note](../db/2026-12-token-version/README.md).
+
 ## Spaces (`/api/locales`)
 
 | Action | Allowed |
@@ -190,4 +197,6 @@ admin, as with invitations sent before this rule.
    show the sender's email to the person invited. Spaces and bands hide their members and the
    admin's email from people outside the space, and the user list only holds people who share
    a space with you.
-6. **A token stays valid after a password change**, until it expires (10 hours).
+6. **No limit on login attempts**, nor on attempts at the current password in the checks above,
+   and login says whether an email is registered (`Usuario no encontrado` versus
+   `Contraseña incorrecta`).

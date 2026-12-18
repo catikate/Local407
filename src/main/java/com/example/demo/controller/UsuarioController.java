@@ -110,6 +110,8 @@ public class UsuarioController {
         }
         if (request.contrasenia() != null) {
             usuario.setContrasenia(usuarioService.encodePassword(request.contrasenia()));
+            // Los tokens emitidos hasta ahora, incluido el de esta petición, dejan de valer
+            usuario.setTokenVersion(usuario.getTokenVersion() + 1);
         }
         return ResponseEntity.ok(usuarioService.save(usuario));
     }

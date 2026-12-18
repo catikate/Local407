@@ -41,9 +41,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private void authenticate(String jwt, HttpServletRequest request) {
         Long userId;
+        int tokenVersion;
         try {
             // La firma y la caducidad se comprueban al leer el token
             userId = jwtUtil.extractUserId(jwt);
+            tokenVersion = jwtUtil.extractTokenVersion(jwt);
         } catch (JwtException | IllegalArgumentException e) {
             logger.debug("Token JWT no válido: " + e.getMessage());
             return;
@@ -52,8 +54,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return; // token antiguo, sin id: hay que volver a iniciar sesión
         }
 
-        // La identidad es el id del token; si la cuenta ya no existe, el token no vale
-        usuarioRepository.findById(userId).ifPresent(usuario -> {
+        // La identidad es el id del token; si la cuenta ya no existe, o su contraseña cambió
+        // después de emitirlo (otra versión), el token no vale
+        usuarioRepository.findById(userId).filter(usuario -> usuario.getTokenVersion() == tokenVersion)
+                .ifPresent(usuario -> {
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     new AuthenticatedUser(usuario.getId(), usuario.getEmail()), null, new ArrayList<>());
             authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
