@@ -5,6 +5,11 @@ import { Button, Card, Badge } from '../components/ui';
 import { Plus, ArrowRight, CheckCircle, Trash2, Package, RefreshCw } from 'lucide-react';
 import PrestamoForm from '../components/prestamos/PrestamoForm';
 
+// Table layout from xl up (below that each loan is a card). The actions column is fixed so the
+// two buttons never cover the status badge.
+const TABLE_GRID =
+  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
+
 const Prestamos = () => {
   const { user } = useAuth();
   const [prestamos, setPrestamos] = useState([]);
@@ -26,16 +31,9 @@ const Prestamos = () => {
       setLoading(true);
       setError('');
 
-      const allPrestamos = await prestamoService.getAll();
-
-      // Filter loans related to the user
-      const misPrestamos = allPrestamos.filter(p =>
-        p.prestadoPor?.id === user.id ||
-        p.prestadoAUsuario?.id === user.id ||
-        (p.prestadoABanda?.miembros && p.prestadoABanda.miembros.some(m => m.id === user.id))
-      );
-
-      setPrestamos(misPrestamos);
+      // The API only returns loans this user takes part in: as lender, as borrower, or as
+      // someone who manages the item (its owner, or a member of the owning band).
+      setPrestamos(await prestamoService.getAll());
     } catch (err) {
       setError(err.response?.data?.message || 'Error al cargar préstamos');
       console.error('Error loading prestamos:', err);
@@ -208,7 +206,7 @@ const Prestamos = () => {
       {filteredPrestamos.length > 0 ? (
         <div className="space-y-4">
           {/* Desktop Table Header */}
-          <div className="hidden lg:grid lg:grid-cols-7 gap-4 px-4 py-2 bg-secondary rounded-lg text-sm font-medium text-text-secondary">
+          <div className={`hidden xl:grid ${TABLE_GRID} gap-4 px-4 py-2 bg-secondary rounded-lg text-sm font-medium text-text-secondary`}>
             <div>Item</div>
             <div>Prestado a</div>
             <div>Origen → Destino</div>
@@ -222,7 +220,7 @@ const Prestamos = () => {
           {filteredPrestamos.map((prestamo) => (
             <Card key={prestamo.id} hover>
               {/* Desktop View */}
-              <div className="hidden lg:grid lg:grid-cols-7 gap-4 items-center">
+              <div className={`hidden xl:grid ${TABLE_GRID} gap-4 items-center`}>
                 <div>
                   <p className="font-semibold text-text-primary truncate">
                     {prestamo.item?.descripcion || 'N/A'}
@@ -261,7 +259,7 @@ const Prestamos = () => {
                 <div>{getEstadoBadge(prestamo.estado)}</div>
 
                 <div className="flex gap-2 justify-end">
-                  {prestamo.estado !== 'DEVUELTO' && prestamo.prestadoPor?.id === user.id && (
+                  {prestamo.estado !== 'DEVUELTO' && prestamo.puedeGestionar && (
                     <Button
                       size="sm"
                       variant="primary"
@@ -272,7 +270,7 @@ const Prestamos = () => {
                       Devolver
                     </Button>
                   )}
-                  {prestamo.prestadoPor?.id === user.id && (
+                  {prestamo.puedeGestionar && (
                     <Button
                       size="sm"
                       variant="danger"
@@ -287,7 +285,7 @@ const Prestamos = () => {
               </div>
 
               {/* Mobile View */}
-              <div className="lg:hidden space-y-3">
+              <div className="xl:hidden space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-text-primary truncate">
@@ -322,7 +320,7 @@ const Prestamos = () => {
                   <span className="truncate">{prestamo.localDestino?.nombre || 'N/A'}</span>
                 </div>
 
-                {(prestamo.prestadoPor?.id === user.id) && (
+                {prestamo.puedeGestionar && (
                   <div className="flex gap-2 pt-2 border-t border-border">
                     {prestamo.estado !== 'DEVUELTO' && (
                       <Button

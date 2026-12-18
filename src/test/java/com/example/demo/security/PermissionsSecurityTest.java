@@ -393,6 +393,38 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
     }
 
     @Test
+    void anOverdueBandLoanIsSeenAndManagedByTheWholeBandButNotByTheBorrower() {
+        Prestamo overdue = new Prestamo(bandItem, stored(owner.id()), LocalDateTime.now().minusDays(2));
+        overdue.setPrestadoAUsuario(stored(borrower.id()));
+        overdue.setEstado(EstadoPrestamo.VENCIDO);
+        overdue = prestamoRepository.save(overdue);
+        String path = "/api/prestamos/" + overdue.getId();
+
+        // The lender, a bandmate who did not lend it, and the borrower all see it...
+        assertThat(ids("/api/prestamos", bandmate)).contains(overdue.getId());
+        assertThat(ids("/api/prestamos", borrower)).contains(overdue.getId());
+        // ...but only the people who manage the item are told they can act on it
+        assertThat(canManage(path, owner)).isTrue();
+        assertThat(canManage(path, bandmate)).isTrue();
+        assertThat(canManage(path, borrower)).isFalse();
+        JsonNode inList = json(send("GET", "/api/prestamos", null, bandmate.token()));
+        for (JsonNode loanNode : inList) {
+            if (loanNode.get("id").asLong() == overdue.getId()) {
+                assertThat(loanNode.get("puedeGestionar").asBoolean()).isTrue();
+            }
+        }
+
+        forbidden("PUT", path + "/devolver", null, borrower);
+        assertThat(status("PUT", path + "/devolver", null, bandmate)).isEqualTo(200);
+        assertThat(prestamoRepository.findById(overdue.getId()).orElseThrow().getEstado())
+                .isEqualTo(EstadoPrestamo.DEVUELTO);
+    }
+
+    private boolean canManage(String path, Session who) {
+        return json(send("GET", path, null, who.token())).get("puedeGestionar").asBoolean();
+    }
+
+    @Test
     void onlyWhoManagesAnItemCanLendItAndTheLenderIsTheAuthenticatedUser() {
         forbidden("POST", "/api/prestamos", loanBody(bandItem.getId()), member, admin);
         Map<String, Object> body = loanBody(bandItem.getId());

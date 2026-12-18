@@ -185,13 +185,22 @@ public class PermisosService {
 
     // --- Préstamos ---
 
+    /** Los préstamos en los que participa {@code yo}, cada uno marcado con si puede gestionarlo. */
     public List<Prestamo> prestamosVisibles(Long yo, List<Prestamo> prestamos) {
         Pertenencia p = pertenencia(yo);
-        return prestamos.stream().filter(p::participa).toList();
+        List<Prestamo> visibles = prestamos.stream().filter(p::participa).toList();
+        visibles.forEach(prestamo -> prestamo.setPuedeGestionar(p.gestiona(prestamo)));
+        return visibles;
     }
 
     public void exigirVerPrestamo(Long yo, Prestamo prestamo) {
         exigir(pertenencia(yo).participa(prestamo));
+    }
+
+    /** Marca un préstamo con si {@code yo} puede gestionarlo, para devolverlo en la respuesta. */
+    public Prestamo marcarGestionable(Long yo, Prestamo prestamo) {
+        prestamo.setPuedeGestionar(pertenencia(yo).gestiona(prestamo));
+        return prestamo;
     }
 
     /** Quien presta o el propietario del item. */
