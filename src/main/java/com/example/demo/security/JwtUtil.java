@@ -19,6 +19,7 @@ import java.util.function.Function;
 public class JwtUtil {
 
     private static final String USER_ID_CLAIM = "uid";
+    private static final String TOKEN_VERSION_CLAIM = "ver";
     private final SecretKey SECRET_KEY;
     private static final long JWT_TOKEN_VALIDITY = 1000 * 60 * 60 * 10; // 10 hours
 
@@ -76,9 +77,20 @@ public class JwtUtil {
         return userId == null ? null : userId.longValue();
     }
 
+    /** Versión de sesión del token. Los emitidos antes de existir este campo cuentan como 0. */
+    public int extractTokenVersion(String token) {
+        Number version = extractClaim(token, claims -> claims.get(TOKEN_VERSION_CLAIM, Number.class));
+        return version == null ? 0 : version.intValue();
+    }
+
     public String generateToken(Long userId, String email) {
+        return generateToken(userId, email, 0);
+    }
+
+    public String generateToken(Long userId, String email, int tokenVersion) {
         Map<String, Object> claims = new HashMap<>();
         claims.put(USER_ID_CLAIM, userId);
+        claims.put(TOKEN_VERSION_CLAIM, tokenVersion);
         return createToken(claims, email);
     }
 

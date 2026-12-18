@@ -84,4 +84,14 @@ class JwtUtilTest {
 
         assertThat(jwtUtil.extractUserId(token)).isEqualTo(42L);
     }
+
+    @Test
+    void testExtractTokenVersion_ReturnsTheVersionInTheToken() {
+        assertThat(jwtUtil.extractTokenVersion(jwtUtil.generateToken(1L, TEST_EMAIL, 3))).isEqualTo(3);
+    }
+
+    @Test
+    void testExtractTokenVersion_DefaultsToZero() {
+        assertThat(jwtUtil.extractTokenVersion(jwtUtil.generateToken(1L, TEST_EMAIL))).isZero();
+    }
 }
