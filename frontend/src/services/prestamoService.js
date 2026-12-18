@@ -67,6 +67,11 @@ const prestamoService = {
     return response.data;
   },
 
+  // Quien tiene el item avisa de que ya lo ha devuelto; no cierra el préstamo
+  avisarDevolucion: async (id) => {
+    await api.post(`/prestamos/${id}/aviso-devolucion`);
+  },
+
   // Actualizar estado de préstamos vencidos
   actualizarVencidos: async () => {
     await api.put('/prestamos/actualizar-vencidos');

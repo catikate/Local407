@@ -2,13 +2,14 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import prestamoService from '../services/prestamoService';
 import { Button, Card, Badge } from '../components/ui';
-import { Plus, ArrowRight, CheckCircle, Trash2, Package, RefreshCw } from 'lucide-react';
+import { Plus, ArrowRight, CheckCircle, Trash2, Package, RefreshCw, Send } from 'lucide-react';
 import PrestamoForm from '../components/prestamos/PrestamoForm';
+import { nombrePrestador, tieneElItem } from '../utils/prestamos';
 
 // Table layout from xl up (below that each loan is a card). The actions column is fixed so the
 // two buttons never cover the status badge.
 const TABLE_GRID =
-  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
+  'xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_5.5rem_14rem]';
 
 const Prestamos = () => {
   const { user } = useAuth();
@@ -19,6 +20,10 @@ const Prestamos = () => {
   const [openForm, setOpenForm] = useState(false);
   const [tab, setTab] = useState('TODOS');
   const [actionLoading, setActionLoading] = useState(null);
+  const [avisados, setAvisados] = useState([]);
+
+  // Quien tiene el item (no quien lo presta) puede avisar de que ya lo ha devuelto
+  const puedeAvisarDevolucion = (prestamo) => tieneElItem(prestamo, user.id);
 
   useEffect(() => {
     if (user) {
@@ -56,6 +61,40 @@ const Prestamos = () => {
     } finally {
       setActionLoading(null);
     }
+  };
+
+  // No cierra el préstamo: avisa a quien lo presta, que lo confirma con Devolver
+  const handleAvisarDevolucion = async (prestamo) => {
+    try {
+      setActionLoading(prestamo.id);
+      setError('');
+      await prestamoService.avisarDevolucion(prestamo.id);
+      setAvisados((ids) => [...ids, prestamo.id]);
+      setSuccess(`Se ha avisado a ${nombrePrestador(prestamo)} de que has devuelto el item`);
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err) {
+      setError(err.response?.data || 'Error al avisar de la devolución');
+      console.error('Error reporting return:', err);
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const botonAvisarDevolucion = (prestamo, fullWidth = false) => {
+    const avisado = avisados.includes(prestamo.id);
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        icon={Send}
+        fullWidth={fullWidth}
+        disabled={avisado}
+        onClick={() => handleAvisarDevolucion(prestamo)}
+        loading={actionLoading === prestamo.id}
+      >
+        {avisado ? 'Aviso enviado' : 'Ya lo he devuelto'}
+      </Button>
+    );
   };
 
   const handleDelete = async (id) => {
@@ -208,6 +247,7 @@ const Prestamos = () => {
           {/* Desktop Table Header */}
           <div className={`hidden xl:grid ${TABLE_GRID} gap-4 px-4 py-2 bg-secondary rounded-lg text-sm font-medium text-text-secondary`}>
             <div>Item</div>
+            <div>Prestado por</div>
             <div>Prestado a</div>
             <div>Origen → Destino</div>
             <div>Fecha Préstamo</div>
@@ -228,6 +268,10 @@ const Prestamos = () => {
                   {prestamo.item?.categoria && (
                     <p className="text-sm text-text-muted">{prestamo.item.categoria}</p>
                   )}
+                </div>
+
+                <div>
+                  <p className="text-text-primary">{nombrePrestador(prestamo)}</p>
                 </div>
 
                 <div>
@@ -259,6 +303,7 @@ const Prestamos = () => {
                 <div>{getEstadoBadge(prestamo.estado)}</div>
 
                 <div className="flex gap-2 justify-end">
+                  {puedeAvisarDevolucion(prestamo) && botonAvisarDevolucion(prestamo)}
                   {prestamo.estado !== 'DEVUELTO' && prestamo.puedeGestionar && (
                     <Button
                       size="sm"
@@ -300,6 +345,10 @@ const Prestamos = () => {
 
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>
+                    <p className="text-text-muted">Prestado por</p>
+                    <p className="text-text-primary">{nombrePrestador(prestamo)}</p>
+                  </div>
+                  <div>
                     <p className="text-text-muted">Prestado a</p>
                     <p className="text-text-primary">
                       {prestamo.prestadoAUsuario
@@ -319,6 +368,12 @@ const Prestamos = () => {
                   <ArrowRight className="w-4 h-4 text-text-muted flex-shrink-0" />
                   <span className="truncate">{prestamo.localDestino?.nombre || 'N/A'}</span>
                 </div>
+
+                {puedeAvisarDevolucion(prestamo) && (
+                  <div className="pt-2 border-t border-border">
+                    {botonAvisarDevolucion(prestamo, true)}
+                  </div>
+                )}
 
                 {prestamo.puedeGestionar && (
                   <div className="flex gap-2 pt-2 border-t border-border">

@@ -66,10 +66,14 @@ public class PermisosService {
             return esUsuario(prestamo.getPrestadoPor()) || gestiona(prestamo.getItem());
         }
 
-        boolean participa(Prestamo prestamo) {
-            return gestiona(prestamo)
-                    || esUsuario(prestamo.getPrestadoAUsuario())
+        /** Quien tiene el item prestado: el usuario receptor o un miembro de la banda receptora. */
+        boolean recibe(Prestamo prestamo) {
+            return esUsuario(prestamo.getPrestadoAUsuario())
                     || (prestamo.getPrestadoABanda() != null && bandas.contains(prestamo.getPrestadoABanda().getId()));
+        }
+
+        boolean participa(Prestamo prestamo) {
+            return gestiona(prestamo) || recibe(prestamo);
         }
 
         boolean ve(Reserva reserva) {
@@ -206,6 +210,11 @@ public class PermisosService {
     /** Quien presta o el propietario del item. */
     public void exigirGestionarPrestamo(Long yo, Prestamo prestamo) {
         exigir(pertenencia(yo).gestiona(prestamo));
+    }
+
+    /** Avisar de que ya se ha devuelto: solo quien tiene el item prestado, no quien lo presta. */
+    public void exigirAvisarDevolucion(Long yo, Prestamo prestamo) {
+        exigir(pertenencia(yo).recibe(prestamo));
     }
 
     // --- Reservas ---
