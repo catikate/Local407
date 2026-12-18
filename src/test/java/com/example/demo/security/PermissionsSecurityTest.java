@@ -187,7 +187,7 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
                 "GET /api/prestamos/{id}", "GET /api/prestamos/prestado-por/{usuarioId}",
                 "GET /api/prestamos/prestado-a-usuario/{usuarioId}", "GET /api/prestamos/prestado-a-banda/{bandaId}",
                 "POST /api/prestamos", "PUT /api/prestamos/{id}", "PUT /api/prestamos/{id}/devolver",
-                "DELETE /api/prestamos/{id}",
+                "POST /api/prestamos/{id}/aviso-devolucion", "DELETE /api/prestamos/{id}",
                 "GET /api/reservas/{id}", "GET /api/reservas/usuario/{usuarioId}",
                 "GET /api/reservas/usuario/{usuarioId}/compartidas", "GET /api/reservas/usuario/{usuarioId}/calendario",
                 "GET /api/reservas/local/{localId}", "GET /api/reservas/{id}/aprobaciones",
@@ -422,6 +422,48 @@ class PermissionsSecurityTest extends HttpSecurityTestBase {
 
     private boolean canManage(String path, Session who) {
         return json(send("GET", path, null, who.token())).get("puedeGestionar").asBoolean();
+    }
+
+    @Test
+    void onlyWhoHoldsTheItemCanReportItReturnedAndTheLoanStaysOpenUntilTheLenderConfirms() {
+        String path = "/api/prestamos/" + loan.getId();
+        forbidden("POST", path + "/aviso-devolucion", null, owner, member, admin, bandmate, outsider);
+        assertThat(notificacionRepository.findByUsuarioIdAndTypeOrderByCreatedAtDesc(
+                owner.id(), TipoNotificacion.ITEM_STATUS_CHANGED)).isEmpty();
+
+        assertThat(status("POST", path + "/aviso-devolucion", null, borrower)).isEqualTo(204);
+
+        // Sigue abierto. Quien lo presta, que además es el dueño del item, recibe un único aviso
+        assertThat(prestamoRepository.findById(loan.getId()).orElseThrow().getEstado())
+                .isEqualTo(EstadoPrestamo.ACTIVO);
+        assertThat(notificacionRepository.findByUsuarioIdAndTypeOrderByCreatedAtDesc(
+                owner.id(), TipoNotificacion.ITEM_STATUS_CHANGED)).hasSize(1);
+        assertThat(notificacionRepository.findByUsuarioIdAndTypeOrderByCreatedAtDesc(
+                borrower.id(), TipoNotificacion.ITEM_STATUS_CHANGED)).isEmpty();
+
+        // Quien lo recibe sigue sin poder cerrarlo; al confirmarlo quien lo presta ya no se puede avisar
+        forbidden("PUT", path + "/devolver", null, borrower);
+        assertThat(status("PUT", path + "/devolver", null, owner)).isEqualTo(200);
+        assertThat(status("POST", path + "/aviso-devolucion", null, borrower)).isEqualTo(400);
+    }
+
+    @Test
+    void aBandMemberCanReportABandLoanReturnedAndTheLenderIsNotified() {
+        Item pedal = newItem("Pedal");
+        pedal.setPropietarioUsuario(stored(member.id()));
+        pedal = itemRepository.save(pedal);
+        Prestamo bandLoan = new Prestamo(pedal, stored(member.id()), LocalDateTime.now().plusDays(7));
+        bandLoan.setPrestadoABanda(band);
+        bandLoan = prestamoRepository.save(bandLoan);
+        String path = "/api/prestamos/" + bandLoan.getId() + "/aviso-devolucion";
+
+        forbidden("POST", path, null, member, admin, borrower, outsider);
+        assertThat(status("POST", path, null, bandmate)).isEqualTo(204);
+
+        assertThat(notificacionRepository.findByUsuarioIdAndTypeOrderByCreatedAtDesc(
+                member.id(), TipoNotificacion.ITEM_STATUS_CHANGED)).hasSize(1);
+        assertThat(prestamoRepository.findById(bandLoan.getId()).orElseThrow().getEstado())
+                .isEqualTo(EstadoPrestamo.ACTIVO);
     }
 
     @Test

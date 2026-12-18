@@ -315,6 +315,31 @@ public class NotificacionService {
     }
 
     /**
+     * Quien tiene el item prestado avisa de que ya lo ha devuelto. El préstamo sigue abierto
+     * hasta que quien lo presta lo confirme con Devolver.
+     */
+    public void notificarAvisoDevolucion(Prestamo prestamo, Usuario avisador, Usuario destinatario) {
+        if (destinatario == null) return;
+
+        try {
+            crearNotificacion(
+                destinatario,
+                TipoNotificacion.ITEM_STATUS_CHANGED,
+                "📦 Devolución pendiente de confirmar",
+                String.format("%s dice que ya ha devuelto '%s'. Pulsa Devolver cuando lo tengas.",
+                    avisador.getNombre(),
+                    prestamo.getItem().getDescripcion()
+                ),
+                "/prestamos/" + prestamo.getId(),
+                PrioridadNotificacion.NORMAL,
+                false
+            );
+        } catch (Exception e) {
+            log.error("Error notificando el aviso de devolución: {}", e.getMessage());
+        }
+    }
+
+    /**
      * Notificar item vencido
      */
     public void notificarItemVencido(Prestamo prestamo, Usuario destinatario) {

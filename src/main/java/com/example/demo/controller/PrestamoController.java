@@ -172,6 +172,20 @@ public class PrestamoController {
         }
     }
 
+    /** Quien tiene el item avisa de que ya lo ha devuelto; el préstamo no se cierra hasta que se confirme. */
+    @PostMapping("/{id}/aviso-devolucion")
+    public ResponseEntity<?> avisarDevolucion(@PathVariable Long id,
+                                              @AuthenticationPrincipal AuthenticatedUser yo) {
+        prestamoService.findById(id)
+                .ifPresent(prestamo -> permisos.exigirAvisarDevolucion(yo.id(), prestamo));
+        try {
+            prestamoService.avisarDevolucion(id, yo.id());
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
     /** Solo actualiza los préstamos en los que participa quien lo pide. */
     @PutMapping("/actualizar-vencidos")
     public ResponseEntity<Void> actualizarPrestamosVencidos(@AuthenticationPrincipal AuthenticatedUser yo) {

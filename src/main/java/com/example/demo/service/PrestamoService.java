@@ -3,6 +3,7 @@ package com.example.demo.service;
 import com.example.demo.model.*;
 import com.example.demo.repository.PrestamoRepository;
 import com.example.demo.repository.ItemRepository;
+import com.example.demo.repository.UsuarioRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -23,6 +26,9 @@ public class PrestamoService {
 
     @Autowired
     private ItemRepository itemRepository;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
 
     @Autowired
     private NotificacionService notificationService;
@@ -142,6 +148,30 @@ public class PrestamoService {
         }
 
         return updated;
+    }
+
+    /**
+     * Quien tiene el item avisa de que ya lo ha devuelto. No cambia el préstamo: quien lo presta
+     * y quienes gestionan el item reciben un aviso (una sola vez cada uno, aunque sean la misma
+     * persona) y el préstamo se cierra cuando alguno de ellos lo confirma con Devolver.
+     */
+    @Transactional
+    public void avisarDevolucion(Long prestamoId, Long avisadorId) {
+        Prestamo prestamo = prestamoRepository.findById(prestamoId)
+                .orElseThrow(() -> new IllegalArgumentException("Préstamo no encontrado"));
+
+        if (prestamo.getEstado() == EstadoPrestamo.DEVUELTO) {
+            throw new IllegalStateException("El préstamo ya fue devuelto");
+        }
+
+        Usuario avisador = usuarioRepository.findById(avisadorId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+
+        Map<Long, Usuario> destinatarios = new LinkedHashMap<>();
+        destinatarios.put(prestamo.getPrestadoPor().getId(), prestamo.getPrestadoPor());
+        permisos.gestoresDeItem(prestamo.getItem()).forEach(g -> destinatarios.putIfAbsent(g.getId(), g));
+
+        destinatarios.values().forEach(d -> notificationService.notificarAvisoDevolucion(prestamo, avisador, d));
     }
 
     /**

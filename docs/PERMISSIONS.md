@@ -137,6 +137,7 @@ The space admin and other space members cannot edit or delete someone else's ite
 | List by borrowing band | Band members |
 | Create | Item manager. The caller is the lender and the origin is the item's original space |
 | Edit, return, delete | Loan manager. The borrower cannot |
+| Report it returned (`POST /{id}/aviso-devolucion`) | The borrower: the receiving user or a member of the receiving band. Not the lender. The loan stays open |
 | Mark overdue loans | Changes only loans the caller is a party to |
 
 Every day at 10:00 the backend marks active loans past their return date as overdue and
@@ -144,6 +145,11 @@ notifies the item's managers once. An overdue loan still counts as lent and can 
 Each loan in a response carries `puedeGestionar`: whether the caller can return or delete it (they
 lent it, or they manage the item). The loans page shows the return and delete buttons from that
 flag, so a member of the band that owns the item can act on an overdue loan someone else made.
+
+The borrower cannot close a loan, because closing it frees the item and stops the overdue notices. Instead they
+press "Ya lo he devuelto", which notifies the lender and the item's managers (each once, even if they are the same
+person) and changes nothing else. The loan is closed when one of them confirms with return. A loan that is already
+returned answers 400.
 
 Editing changes only the expected return date, status and notes. The borrower and the
 destination space of a new loan can be any existing ones.
